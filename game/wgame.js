@@ -1,0 +1,472 @@
+/* Pixel-Wächter – Spiellogik: Trupp auf 3 Positionen, Dauerfeuer, Monster, Tore, Waffenkisten, Bosse.
+   Eigenes Spiel im Pixel-Block-Look (Basis: PixelRunner-Engine). */
+(function (G) {
+    'use strict';
+    var W = G.NSW, T = G.THREE;
+    var Q = { on: false };
+    G.PWG = Q;
+    var LANES = W.LANES, ZONE_LEN = 450, LOOP_LEN = ZONE_LEN * 4, MAXS = 24, MAXB = 220;
+    var H = null, cb = {};
+    var monsters = [], bullets = [], gates = [], crates = [];
+    var soldierMesh = null, bulletMesh = null, pools = {};
+
+    function rnd(a, b) { return a + Math.random() * (b - a); }
+    function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+    function zoneOf(d) { return Math.floor(Math.max(0, d) / ZONE_LEN) % 4; }
+    function themeOf(z) { return z < 2 ? 'bonbon' : 'never'; }
+    Q.ZONE_LEN = ZONE_LEN; Q.LOOP_LEN = LOOP_LEN;
+
+    /* ---------- Waffen ---------- */
+    Q.WEAPONS = [
+        { id: 'blaster', name: 'Sternblaster', icon: '✨', rate: 3.2, dmg: 1, per: 1, speed: 60, color: 0xffe14d },
+        { id: 'double', name: 'Doppelblaster', icon: '💫', rate: 4.2, dmg: 1, per: 2, speed: 66, color: 0x5ef2ff },
+        { id: 'laser', name: 'Laser', icon: '🔆', rate: 3.8, dmg: 2, per: 1, pierce: 3, speed: 95, color: 0xff4fb8 },
+        { id: 'spread', name: 'Funkenwerfer', icon: '🎇', rate: 4.2, dmg: 1.6, per: 1, spread: true, speed: 62, color: 0xff8a3d },
+        { id: 'rocket', name: 'Raketen', icon: '🚀', rate: 2.2, dmg: 6, per: 1, splash: 2.4, speed: 48, color: 0xffffff }
+    ];
+    /* ---------- Monster (eigene Entwürfe) ---------- */
+    var MONS = {
+        krabbler: { name: 'Krabbler', hp: 3, speed: 8, power: 1, gold: 1, size: 1.0 },
+        brumm: { name: 'Brummklotz', hp: 9, speed: 5, power: 2, gold: 2, size: 1.5 },
+        bat: { name: 'Fledermaus', hp: 2, speed: 11, power: 1, gold: 1, size: 0.9 },
+        koloss: { name: 'Steinkoloss', hp: 45, speed: 3, power: 5, gold: 8, size: 2.2 },
+        boss: { name: 'Riesen-Brummi', hp: 240, speed: 2.0, power: 14, gold: 60, size: 3.4 },
+        feuer: { name: 'Feuerkugel', hp: 4, speed: 15, power: 2, gold: 1, size: 1.0 }
+    };
+
+    /* ================= Modelle ================= */
+    function setupModels() {
+        if (H) return;
+        H = W._h;
+        // Trupp: instanzierte Block-Figuren (Beine, Körper, Kopf mit Gesicht, Helm)
+        var faceTex = new T.CanvasTexture(H.faceCanvas('grin', '#f1c27d')); faceTex.magFilter = T.NearestFilter;
+        var skin = new T.MeshLambertMaterial({ color: 0xf1c27d }), face = new T.MeshLambertMaterial({ map: faceTex });
+        soldierMesh = {
+            legs: new T.InstancedMesh(H.geo.box, H.lam(0x2b3a67), MAXS),
+            body: new T.InstancedMesh(H.geo.box, new T.MeshLambertMaterial({ color: 0x3b82f6, map: H.tex('cloth', 2, 2) }), MAXS),
+            head: new T.InstancedMesh(H.geo.box, [skin, skin, skin, skin, face, skin], MAXS),
+            helm: new T.InstancedMesh(H.geo.box, H.lam(0xffa62b), MAXS),
+            gun: new T.InstancedMesh(H.geo.box, H.lam(0xe9e3ff, 0x8f7cff), MAXS)
+        };
+        Object.keys(soldierMesh).forEach(function (k) { var m = soldierMesh[k]; m.count = 0; m.frustumCulled = false; H.scene.add(m); });
+        bulletMesh = new T.InstancedMesh(H.geo.box, new T.MeshBasicMaterial({ color: 0xffffff }), MAXB);
+        bulletMesh.count = 0; bulletMesh.frustumCulled = false; H.scene.add(bulletMesh);
+        // Vorwärmen: jedes Modell einmal bauen
+        ['krabbler', 'koloss', 'feuer', 'gate', 'crate'].forEach(function (k) { var g = take(k); free(g); });
+    }
+    function take(type) {
+        var p = pools[type] = pools[type] || [], g = p.pop();
+        if (!g) g = build(type);
+        g.visible = true; g.scale.set(1, 1, 1); g.rotation.set(0, 0, 0);
+        return g;
+    }
+    function free(g) { g.visible = false; (pools[g.userData.type] = pools[g.userData.type] || []).push(g); }
+    function hpBar(g, w, y) {
+        var back = H.box(g, w, 0.22, 0.1, 0, y, 0, H.lam(0x1f1f1f));
+        var fill = H.box(g, w, 0.18, 0.12, 0, y, 0.02, H.lam(0x5df08a, 0x22c55e));
+        g.userData.bar = fill; g.userData.barW = w;
+    }
+    function build(type) {
+        var g = new T.Group(); g.userData.type = type;
+        if (type === 'krabbler') {             // grüner Pixel-Käfer – nur 3 Teile (Gesicht als Pixelbild), schont den Fire TV
+            if (!pools._kface) {
+                var fc = document.createElement('canvas'); fc.width = fc.height = 8; var fg = fc.getContext('2d');
+                fg.fillStyle = '#a6d94a'; fg.fillRect(0, 0, 8, 8); fg.fillStyle = '#ffffff'; fg.fillRect(1, 2, 2, 2); fg.fillRect(5, 2, 2, 2);
+                fg.fillStyle = '#111111'; fg.fillRect(2, 3, 1, 1); fg.fillRect(5, 3, 1, 1); fg.fillRect(2, 6, 4, 1);
+                var ft = new T.CanvasTexture(fc); ft.magFilter = T.NearestFilter; ft.minFilter = T.NearestFilter;
+                var side = H.mat('leavesLime', 1, 1);
+                pools._kface = [side, side, side, side, new T.MeshLambertMaterial({ map: ft }), side];
+            }
+            var kb = new T.Mesh(H.geo.box, pools._kface); kb.scale.set(1.1, 0.7, 1.3); kb.position.y = 0.6; g.add(kb);
+            H.box(g, 0.9, 0.3, 0.6, 0, 1.05, -0.1, H.lam(0x2f7d32));
+            var legs = H.box(g, 1.7, 0.14, 1.0, 0, 0.28, 0, H.lam(0x1f3d1f));
+            g.userData.anim = function (t) { legs.scale.x = 1.7 + Math.sin(t * 22) * 0.12; kb.position.y = 0.6 + Math.abs(Math.sin(t * 11)) * 0.08; };
+        } else if (type === 'koloss') {        // Steinkoloss mit glühenden Augen
+            H.cube(g, 2.2, 2.0, 1.6, 0, 1.6, 0, 'cobble');
+            H.cube(g, 1.4, 1.0, 1.2, 0, 3.1, 0.1, 'stone');
+            H.box(g, 0.3, 0.22, 0.06, -0.32, 3.15, 0.72, H.lam(0xffb703, 0xff8a00)); H.box(g, 0.3, 0.22, 0.06, 0.32, 3.15, 0.72, H.lam(0xffb703, 0xff8a00));
+            var aL = H.cube(g, 0.6, 1.6, 0.6, -1.5, 1.6, 0, 'cobble'), aR = H.cube(g, 0.6, 1.6, 0.6, 1.5, 1.6, 0, 'cobble');
+            H.cube(g, 0.7, 0.7, 0.7, -0.55, 0.35, 0, 'stone'); H.cube(g, 0.7, 0.7, 0.7, 0.55, 0.35, 0, 'stone');
+            hpBar(g, 2.2, 4.1);
+            g.userData.anim = function (t) { aL.rotation.x = Math.sin(t * 4) * 0.4; aR.rotation.x = -Math.sin(t * 4) * 0.4; };
+        } else if (type === 'feuer') {         // Feuerkugel des Drachen
+            H.box(g, 1.0, 1.0, 1.0, 0, 1.0, 0, H.lam(0xffb703, 0xff8a00)); H.box(g, 0.7, 0.7, 1.4, 0, 1.0, 0, H.lam(0xff6a00, 0xff3d00)); H.box(g, 1.3, 0.6, 0.6, 0, 1.0, 0, H.lam(0xffe14d, 0xffb703));
+            g.userData.anim = function (t) { g.rotation.z = t * 6; };
+        } else if (type === 'gate') {          // Tor: +N / ×2 / −N (anschießen erhöht den Wert)
+            var post = H.lam(0xe9e3ff);
+            H.box(g, 0.3, 3.2, 0.3, -1.2, 1.6, 0, post); H.box(g, 0.3, 3.2, 0.3, 1.2, 1.6, 0, post);
+            var pane = new T.Mesh(new T.PlaneGeometry(2.1, 2.7), new T.MeshBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.45, side: T.DoubleSide, depthWrite: false }));
+            pane.position.set(0, 1.55, 0); g.add(pane);
+            var c = document.createElement('canvas'); c.width = 256; c.height = 128;
+            var lt = new T.CanvasTexture(c); lt.magFilter = T.NearestFilter;
+            var lab = new T.Sprite(new T.SpriteMaterial({ map: lt, transparent: true, depthTest: false }));
+            lab.scale.set(3.2, 1.6, 1); lab.position.set(0, 3.9, 0); lab.renderOrder = 5; g.add(lab);
+            g.userData.pane = pane; g.userData.canvas = c; g.userData.ltex = lt;
+        } else if (type === 'crate') {         // Waffenkiste: aufschießen
+            H.cube(g, 2.0, 2.0, 2.0, 0, 1.1, 0, 'plank');
+            H.box(g, 2.06, 0.3, 2.06, 0, 1.1, 0, H.lam(0xffd23f, 0x8a5a00)); H.box(g, 0.3, 2.06, 2.06, 0, 1.1, 0, H.lam(0xffd23f, 0x8a5a00));
+            var c2 = document.createElement('canvas'); c2.width = 256; c2.height = 128;
+            var t2 = new T.CanvasTexture(c2); t2.magFilter = T.NearestFilter;
+            var lab2 = new T.Sprite(new T.SpriteMaterial({ map: t2, transparent: true, depthTest: false }));
+            lab2.scale.set(3.2, 1.6, 1); lab2.position.set(0, 3.2, 0); lab2.renderOrder = 5; g.add(lab2);
+            g.userData.canvas = c2; g.userData.ltex = t2;
+        }
+        H.scene.add(g);
+        return g;
+    }
+    function drawLabel(g, text, bg, fg) {
+        var c = g.userData.canvas, x = c.getContext('2d');
+        x.clearRect(0, 0, 256, 128);
+        x.fillStyle = bg; x.fillRect(8, 14, 240, 100); x.lineWidth = 8; x.strokeStyle = '#15151f'; x.strokeRect(8, 14, 240, 100);
+        x.font = '700 64px Pixelify, Fredoka, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = fg || '#ffffff';
+        x.fillText(text, 128, 66);
+        g.userData.ltex.needsUpdate = true;
+    }
+
+    /* ================= Lauf ================= */
+    Q.start = function (callbacks, opts) {
+        setupModels();
+        clear();
+        cb = callbacks || {}; opts = opts || {};
+        Q.on = true; Q.dead = false; Q.paused = false; Q.ended = false;
+        Q.t = 0; Q.dist = 0; Q.lane = 1; Q.x = 0; Q.score = 0; Q.gold = 0; Q.kills = 0; Q.zone = 0; Q.loop = 0;
+        Q.squad = opts.squad || 3; Q.maxSquad = Q.squad;
+        Q.weapon = Math.min(opts.weapon || 0, Q.WEAPONS.length - 1); Q.rateBonus = opts.rate || 0;
+        Q.fireT = 0; Q.spawnT = 2; Q.crateT = 14; Q.boss = null; Q.bossDone = {}; Q.dragonHits = 0;
+        Q.stats = { bosses: 0, dragon: 0, maxSquad: Q.squad, weapons: Q.weapon, gatesGood: 0 };
+        W.resetZone(); W.dragonOn(false); W.coins = [];
+        W.player.root.position.set(0, 0, 0); W.player.body.rotation.set(0, 0, 0); W.player.root.visible = true;
+        W.camMode('run');
+        // sanfter Start: ein gutes Tor vorne
+        addGate(1, -40, 'add', 3);
+    };
+    Q.stop = function () { Q.on = false; clear(); W.dragonOn(false); W.speed = 0; };
+    function clear() {
+        monsters.forEach(function (m) { if (m.ob) W.freeObstacle(m.g); else free(m.g); }); monsters = [];
+        gates.forEach(function (g) { free(g.g); }); gates = [];
+        crates.forEach(function (c) { free(c.g); }); crates = [];
+        bullets = [];
+        if (soldierMesh) Object.keys(soldierMesh).forEach(function (k) { soldierMesh[k].count = 0; });
+        if (bulletMesh) bulletMesh.count = 0;
+    }
+    Q.input = function (k) {
+        if (!Q.on || Q.dead || Q.paused) return;
+        if (k === 'left' && Q.lane > 0) Q.lane--;
+        else if (k === 'right' && Q.lane < 2) Q.lane++;
+    };
+    Q.pause = function (on) { Q.paused = on; W.speed = on ? 0 : (Q.on && !Q.dead ? 7 : 0); };
+
+    /* ---------- Erzeugen ---------- */
+    function addMonster(type, lane, z) {
+        var d = MONS[type], th = themeOf(zoneOf(Q.dist - z)), g, ob = false;
+        if (type === 'brumm' || type === 'bat') { g = W.getObstacle(type, 0, th); ob = true; }
+        else if (type === 'boss') { g = W.getObstacle('brumm', 0, th); ob = true; g.scale.setScalar(2.3); }
+        else g = take(type);
+        var hpMul = 1 + Q.loop * 0.6 + Math.min(1.2, Q.t / 240);
+        var m = { type: type, lane: lane, x: LANES[lane], z: z, hp: Math.ceil(d.hp * hpMul), maxhp: Math.ceil(d.hp * hpMul), d: d, g: g, ob: ob, hop: 0, hopT: rnd(0.4, 1) };
+        g.position.set(m.x, 0, z);
+        monsters.push(m);
+        return m;
+    }
+    function addGate(lane, z, kind, val) {
+        var g = take('gate'), o = { lane: lane, x: LANES[lane], z: z, kind: kind, val: val, hits: 0, g: g, shown: '' };
+        g.position.set(o.x, 0, z);
+        gates.push(o); updGate(o);
+        return o;
+    }
+    function updGate(o) {
+        var good = o.kind === 'mul' || o.val > 0;
+        var txt = o.kind === 'mul' ? '×' + o.val : (o.val > 0 ? '+' : '−') + Math.abs(Math.round(o.val));
+        if (txt === o.shown) return;
+        o.shown = txt;
+        o.g.userData.pane.material.color.set(good ? (o.kind === 'mul' ? 0x22c55e : 0x3b82f6) : 0xef4444);
+        drawLabel(o.g, txt, good ? (o.kind === 'mul' ? '#1fb04f' : '#2563eb') : '#e2483d');
+    }
+    function addCrate(lane, z) {
+        var nw = Math.min(Q.weapon + 1, Q.WEAPONS.length - 1);
+        if (nw === Q.weapon) return null;
+        var g = take('crate'), hp = 14 + Q.weapon * 10, c = { lane: lane, x: LANES[lane], z: z, hp: hp, maxhp: hp, w: nw, g: g, shown: -1 };
+        g.position.set(c.x, 0, z);
+        crates.push(c); updCrate(c);
+        return c;
+    }
+    function updCrate(c) { var v = Math.ceil(c.hp); if (v === c.shown) return; c.shown = v; drawLabel(c.g, Q.WEAPONS[c.w].icon + ' ' + v, '#7c3aed'); }
+
+    function spawnWave() {
+        var z = -110, zl = zoneOf(Q.dist - z), diff = Math.min(1, Q.t / 180) + Q.loop * 0.3;
+        if (Q.boss) { packIn(pick([0, 1, 2]), z, zl, 0); return; }   // während des Bosskampfs nur kleine Monster
+        var r = Math.random();
+        var lanes = [0, 1, 2].sort(function () { return Math.random() - 0.5; });
+        if (r < 0.22) {                                         // Tor-Entscheidung: gut / schlecht / Monster
+            var good = Math.random() < 0.4 ? ['mul', 2] : ['add', 2 + Math.floor(Math.random() * 4)];
+            addGate(lanes[0], z, good[0], good[1]);
+            if (Math.random() < 0.6) addGate(lanes[1], z, 'add', -(1 + Math.floor(Math.random() * 3)));
+            else packIn(lanes[1], z, zl, diff);
+            packIn(lanes[2], z - 6, zl, diff);
+        } else if (r < 0.55) {                                  // Rudel in einer Spur
+            packIn(lanes[0], z, zl, diff);
+            if (Math.random() < 0.3 + diff * 0.3) packIn(lanes[1], z - 8, zl, diff);
+        } else if (r < 0.75) {                                  // starkes Einzelmonster
+            addMonster(Math.random() < 0.25 + diff * 0.3 ? 'koloss' : 'brumm', lanes[0], z);
+            if (Math.random() < 0.5) addMonster('krabbler', lanes[1], z - 4);
+        } else {                                               // Fledermaus-Schwarm
+            var n = 2 + Math.floor(Math.random() * (2 + diff * 3));
+            for (var i = 0; i < n; i++) addMonster('bat', pick([0, 1, 2]), z - i * 3);
+        }
+    }
+    function packIn(lane, z, zl, diff) {
+        var n = 2 + Math.floor(Math.random() * (2 + diff * 4));
+        for (var i = 0; i < n; i++) addMonster(zl === 1 && Math.random() < 0.3 ? 'brumm' : 'krabbler', lane, z - i * 2.4);
+    }
+    function spawnBoss() {
+        var zl = zoneOf(Q.dist);
+        if (zl === 3) {                                         // Drachenschlucht: der Drache ist der Endgegner
+            var hp = Math.ceil(420 * (1 + Q.loop * 0.6));
+            Q.boss = { dragon: true, hp: hp, maxhp: hp, spit: 2.5, name: 'Der Drache' };
+            W.dragonOn(true);
+        } else {
+            var m = addMonster('boss', 1, -105);
+            Q.boss = { m: m, hp: m.hp, maxhp: m.maxhp, name: MONS.boss.name };
+        }
+        cb.onBoss && cb.onBoss(Q.boss);
+    }
+
+    /* ---------- Schritt ---------- */
+    var m4 = null, q4 = null, s4 = null, p4 = null, e4 = null;
+    Q.step = function (dt) {
+        if (!Q.on || Q.paused) return;
+        if (!m4) { m4 = new T.Matrix4(); q4 = new T.Quaternion(); s4 = new T.Vector3(); p4 = new T.Vector3(); e4 = new T.Euler(); }
+        var now = W.time();
+        if (Q.dead) {
+            Q.deadT += dt; W.speed = Math.max(0, W.speed - dt * 20);
+            W.pose(W.player, dt, 'fall');
+            drawSquad(now, 0);
+            if (Q.deadT > 1.4 && !Q.ended) { Q.ended = true; Q.on = false; W.speed = 0; cb.onEnd && cb.onEnd(result()); }
+            return;
+        }
+        Q.t += dt;
+        var spd = Q.boss ? 3.5 : 7 + Math.min(3, Q.loop);       // beim Boss langsamer vorrücken
+        W.speed = spd;
+        Q.dist += spd * dt;
+        // Zonen der Reise
+        var z = zoneOf(Q.dist), nb = (Math.floor(Q.dist / ZONE_LEN) + 1) * ZONE_LEN;
+        W.setZoneAhead(zoneOf(Q.dist + 240), nb - Q.dist);
+        if (z !== Q.zone) {
+            Q.zone = z; W.setZone(z);
+            var lp = Math.floor(Q.dist / LOOP_LEN);
+            if (lp > Q.loop) { Q.loop = lp; cb.onLoop && cb.onLoop(lp); }
+            cb.onZone && cb.onZone(z);
+        }
+        // Boss am Ende jeder Zone
+        var key = Q.loop + ':' + z;
+        if (!Q.boss && (Q.dist % ZONE_LEN) > ZONE_LEN - 70 && !Q.bossDone[key]) { Q.bossDone[key] = true; spawnBoss(); }
+        // Trupp
+        Q.x += (LANES[Q.lane] - Q.x) * (1 - Math.exp(-dt * 12));
+        W.player.root.position.set(Q.x, 0, 0);
+        W.pose(W.player, dt, 'run', 9);
+        drawSquad(now, dt);
+        // Wellen
+        Q.spawnT -= dt;
+        if (Q.spawnT <= 0 && (!Q.boss || Math.random() < 0.35)) {
+            Q.spawnT = Math.max(1.0, 2.4 - Q.t * 0.006 - Q.loop * 0.2) * (Q.boss ? 2.2 : 1);
+            spawnWave();
+        }
+        Q.crateT -= dt;
+        if (Q.crateT <= 0 && !Q.boss) { Q.crateT = rnd(22, 32); if (addCrate(pick([0, 1, 2]), -110)) cb.onCrate && cb.onCrate(); }
+        // Drache
+        if (Q.boss && Q.boss.dragon) {
+            Q.boss.spit -= dt;
+            if (Q.boss.spit <= 0) { Q.boss.spit = Math.max(0.9, 1.9 - Q.loop * 0.2); var ln = Math.random() < 0.55 ? Q.lane : pick([0, 1, 2]); W.dragonSpit(ln); addMonster('feuer', ln, -70); cb.onSpit && cb.onSpit(); }
+        }
+        fire(dt);
+        moveAll(dt, spd, now);
+        hits();
+        Q.score = Math.floor(Q.dist) + Q.kills * 10;
+    };
+    function fire(dt) {
+        var w = Q.WEAPONS[Q.weapon];
+        Q.fireT -= dt;
+        if (Q.fireT > 0) return;
+        Q.fireT = 1 / (w.rate * (1 + Q.rateBonus * 0.12));
+        var shooters = Math.min(Q.squad, 8), dmgMul = Math.min(Q.squad, 24) / Math.max(1, shooters);   // max. 8 sichtbare Schützen, größerer Trupp = stärkere Schüsse
+        for (var i = 0; i < shooters; i++) {
+            var sp = slotPos(i - 1);
+            for (var k = 0; k < w.per; k++) {
+                if (bullets.length >= MAXB) break;
+                var vx = w.spread ? (i % 3 - 1) * 5 : 0;
+                bullets.push({ x: sp.x + (k ? 0.25 : 0) * (k % 2 ? 1 : -1), y: 1.3, z: sp.z - 0.6, vx: vx, w: w, mul: dmgMul, pierce: w.pierce || 0, alive: true });
+            }
+        }
+        cb.onShot && cb.onShot();
+    }
+    /* Position im Trupp: −1 = Anführer (Avatar), 0.. = Wächter in Reihen zu dritt dahinter */
+    function slotPos(i) {
+        if (i < 0) return { x: Q.x, z: 0 };
+        var row = Math.floor(i / 3) + 1, c = i % 3;
+        return { x: Q.x + (c - 1) * 0.66, z: row * 0.78 };
+    }
+    function drawSquad(now, dt) {
+        var n = Math.min(Math.max(0, Q.squad - 1), MAXS), S = soldierMesh;
+        for (var i = 0; i < n; i++) {
+            var p = slotPos(i), bob = Math.abs(Math.sin(now * 10 + i)) * 0.1, sc = 0.62;
+            q4.identity();
+            p4.set(p.x, 0.36 * sc / 0.8 + bob, p.z); s4.set(0.5 * sc, 0.72 * sc, 0.4 * sc); m4.compose(p4, q4, s4); S.legs.setMatrixAt(i, m4);
+            p4.set(p.x, 0.95 * sc / 0.8 + bob, p.z); s4.set(0.8 * sc, 0.75 * sc, 0.42 * sc); m4.compose(p4, q4, s4); S.body.setMatrixAt(i, m4);
+            e4.set(0, Math.PI, 0); q4.setFromEuler(e4);
+            p4.set(p.x, 1.48 * sc / 0.8 + bob, p.z); s4.set(0.58 * sc, 0.5 * sc, 0.5 * sc); m4.compose(p4, q4, s4); S.head.setMatrixAt(i, m4);
+            q4.identity();
+            p4.set(p.x, 1.74 * sc / 0.8 + bob, p.z); s4.set(0.66 * sc, 0.2 * sc, 0.58 * sc); m4.compose(p4, q4, s4); S.helm.setMatrixAt(i, m4);
+            p4.set(p.x + 0.26, 1.05 * sc / 0.8 + bob, p.z - 0.3); s4.set(0.14, 0.14, 0.6); m4.compose(p4, q4, s4); S.gun.setMatrixAt(i, m4);
+        }
+        Object.keys(S).forEach(function (k) { S[k].count = n; S[k].instanceMatrix.needsUpdate = true; });
+    }
+    function moveAll(dt, spd, now) {
+        // Geschosse
+        var n = 0, w;
+        for (var i = bullets.length - 1; i >= 0; i--) {
+            var b = bullets[i];
+            if (!b.alive || b.z < -120) { bullets.splice(i, 1); continue; }
+            b.z -= b.w.speed * dt; b.x += b.vx * dt;
+        }
+        bulletMesh.material.color.set(Q.WEAPONS[Q.weapon].color);
+        for (var j = 0; j < bullets.length && n < MAXB; j++) {
+            var bb = bullets[j]; w = bb.w;
+            p4.set(bb.x, bb.y, bb.z); q4.identity();
+            if (w.id === 'rocket') s4.set(0.3, 0.3, 0.9); else if (w.id === 'laser') s4.set(0.12, 0.12, 1.6); else s4.set(0.2, 0.2, 0.55);
+            m4.compose(p4, q4, s4); bulletMesh.setMatrixAt(n++, m4);
+        }
+        bulletMesh.count = n; bulletMesh.instanceMatrix.needsUpdate = true;
+        // Monster
+        for (var k = monsters.length - 1; k >= 0; k--) {
+            var m = monsters[k];
+            m.z += (spd + m.d.speed) * dt;
+            if (m.type === 'bat' && m.z < -35) {                 // Fledermäuse wechseln in der Ferne die Spur
+                m.hopT -= dt; if (m.hopT <= 0) { m.hopT = rnd(0.8, 1.4); m.lane = m.lane === 1 ? pick([0, 2]) : 1; }
+            }
+            if (m.type === 'boss' && m.z < -30) {                // Riesen-Brummi pendelt langsam zwischen den Spuren
+                m.hopT -= dt; if (m.hopT <= 0) { m.hopT = rnd(2.5, 4); m.lane = Math.random() < 0.6 ? Q.lane : pick([0, 1, 2]); }
+            }
+            m.x += (LANES[m.lane] - m.x) * (1 - Math.exp(-dt * 4));
+            var hop = (m.type === 'brumm' || m.type === 'boss') ? Math.abs(Math.sin(now * 5 + k)) * (m.type === 'boss' ? 0.8 : 0.5) : 0;
+            m.g.position.set(m.x, 0, m.z);
+            if (m.g.userData.body) m.g.userData.body.position.y = hop;
+            if (m.g.userData.anim) { if (m.ob) m.g.userData.anim(dt, now); else m.g.userData.anim(now); }
+            if (m.g.userData.bar) { var f = Math.max(0.01, m.hp / m.maxhp); m.g.userData.bar.scale.x = m.g.userData.barW * f; m.g.userData.bar.position.x = -m.g.userData.barW * (1 - f) / 2; }
+            // erreicht den Trupp
+            if (m.z > -0.6 - m.d.size / 2) {
+                if (Math.abs(m.x - Q.x) < 1.4) { hurt(m.d.power * (m.type === 'boss' ? 1 : 1), m); }
+                if (m.type === 'boss' && Q.boss && Q.boss.m === m) { Q.boss = null; cb.onBossEnd && cb.onBossEnd(false); }
+                killMonster(k, false); continue;
+            }
+        }
+        // Tore
+        for (var g = gates.length - 1; g >= 0; g--) {
+            var o = gates[g]; o.z += spd * dt; o.g.position.z = o.z;
+            o.g.userData.pane.material.opacity = 0.35 + Math.sin(now * 5) * 0.1;
+            if (o.z > -0.2) {
+                if (o.lane === Q.lane) {
+                    var before = Q.squad;
+                    if (o.kind === 'mul') Q.squad = Math.min(99, Math.round(Q.squad * o.val));
+                    else Q.squad = Math.max(0, Math.min(99, Q.squad + Math.round(o.val)));
+                    Q.maxSquad = Math.max(Q.maxSquad, Q.squad); Q.stats.maxSquad = Q.maxSquad;
+                    if (Q.squad > before) Q.stats.gatesGood++;
+                    cb.onGate && cb.onGate(Q.squad - before);
+                    W.burst(o.x, 1.5, -0.5, Q.squad >= before ? ['#5ef2ff', '#ffffff', '#3b82f6'] : ['#ef4444', '#ffffff'], 24, 5);
+                    if (Q.squad <= 0) { die(); free(o.g); gates.splice(g, 1); return; }
+                }
+                free(o.g); gates.splice(g, 1);
+            }
+        }
+        // Kisten
+        for (var c = crates.length - 1; c >= 0; c--) {
+            var cr = crates[c]; cr.z += spd * dt; cr.g.position.z = cr.z; cr.g.rotation.y = Math.sin(now * 2) * 0.15;
+            if (cr.z > 2) { free(cr.g); crates.splice(c, 1); }
+        }
+    }
+    function hits() {
+        var dragonLane = -1;
+        if (Q.boss && Q.boss.dragon) { var mo = W.dragonMouth(); dragonLane = mo.x < -1.3 ? 0 : mo.x > 1.3 ? 2 : 1; }
+        for (var i = 0; i < bullets.length; i++) {
+            var b = bullets[i]; if (!b.alive) continue;
+            var dmg = b.w.dmg * (b.mul || 1);
+            // Monster
+            for (var k = 0; k < monsters.length; k++) {
+                var m = monsters[k], r = m.d.size * 0.55 + 0.25;
+                if (Math.abs(b.x - m.x) < r && b.z < m.z + m.d.size * 0.5 && b.z > m.z - m.d.size * 0.5 - 1.2) {
+                    if (b.w.splash) {
+                        monsters.forEach(function (o) { if (Math.abs(o.x - b.x) < b.w.splash && Math.abs(o.z - m.z) < b.w.splash) o.hp -= dmg; });
+                        W.burst(b.x, 1.2, m.z, ['#ffffff', '#ffb703', '#ff8a3d'], 12, 6);
+                    } else m.hp -= dmg;
+                    if (b.pierce > 0) b.pierce--; else b.alive = false;
+                    if (!b.alive) break;
+                }
+            }
+            if (!b.alive) continue;
+            // Tore anschießen: Schüsse fliegen durch, +Tore wachsen dabei, −Tore werden besser
+            for (var g = 0; g < gates.length; g++) {
+                var o = gates[g];
+                if (b.gate !== o && Math.abs(b.x - o.x) < 1.1 && Math.abs(b.z - o.z) < 0.9) {
+                    b.gate = o;
+                    if (o.kind === 'add') { o.val += 0.08; updGate(o); }
+                }
+            }
+            // Kisten
+            for (var c = 0; c < crates.length; c++) {
+                var cr = crates[c];
+                if (Math.abs(b.x - cr.x) < 1.2 && b.z < cr.z + 1 && b.z > cr.z - 2.2) {
+                    cr.hp -= dmg; b.alive = false; updCrate(cr);
+                    if (cr.hp <= 0) {
+                        Q.weapon = Math.max(Q.weapon, cr.w); Q.stats.weapons = Math.max(Q.stats.weapons, Q.weapon);
+                        W.burst(cr.x, 1.2, cr.z, ['#ffd23f', '#a855f7', '#ffffff'], 30, 7);
+                        free(cr.g); crates.splice(c, 1);
+                        cb.onWeapon && cb.onWeapon(Q.WEAPONS[Q.weapon]);
+                    }
+                    break;
+                }
+            }
+            if (!b.alive) continue;
+            // Drache: Schüsse in seiner Spur treffen ihn in der Ferne
+            if (dragonLane >= 0 && b.z < -68 && Math.abs(b.x - LANES[dragonLane]) < 1.6) {
+                Q.boss.hp -= dmg; b.alive = false; Q.dragonHits++;
+                if (Q.dragonHits % 6 === 0) { var mo2 = W.dragonMouth(); W.burst(mo2.x, mo2.y, mo2.z - 3, ['#26c9b7', '#ffcf5a', '#ffffff'], 6, 4); }
+                if (Q.boss.hp <= 0) {
+                    var mo3 = W.dragonMouth(); W.burst(mo3.x, mo3.y, mo3.z - 4, ['#26c9b7', '#ff8a3d', '#ffcf5a', '#ffffff'], 60, 9);
+                    W.dragonOn(false); Q.gold += 150; Q.kills += 20; Q.stats.dragon++; Q.stats.bosses++;
+                    Q.boss = null; cb.onBossEnd && cb.onBossEnd(true, 150);
+                }
+            }
+        }
+        for (var k2 = monsters.length - 1; k2 >= 0; k2--) {
+            var mm = monsters[k2];
+            if (Q.boss && Q.boss.m === mm) Q.boss.hp = mm.hp;
+            if (mm.hp <= 0) {
+                if (Q.boss && Q.boss.m === mm) { Q.boss = null; Q.stats.bosses++; Q.gold += mm.d.gold; cb.onBossEnd && cb.onBossEnd(true, mm.d.gold); }
+                else Q.gold += mm.d.gold * (1 + Q.loop);
+                Q.kills++;
+                killMonster(k2, true);
+            }
+        }
+    }
+    function killMonster(k, byShot) {
+        var m = monsters[k];
+        if (byShot) { W.burst(m.x, 1.0, m.z, m.type === 'krabbler' ? ['#b8e85a', '#2f7d32', '#ffd23f'] : m.type === 'feuer' ? ['#ffb703', '#ff6a00'] : ['#a78bfa', '#ffd23f', '#ffffff'], m.type === 'boss' ? 60 : 10, m.type === 'boss' ? 9 : 4); cb.onKill && cb.onKill(m.type); }
+        if (m.ob) W.freeObstacle(m.g); else free(m.g);
+        monsters.splice(k, 1);
+    }
+    function hurt(n, m) {
+        Q.squad = Math.max(0, Q.squad - n);
+        W.shake(0.7); W.burst(Q.x, 1.3, 0, ['#ef4444', '#ffffff', '#ffb703'], 20, 6);
+        cb.onHurt && cb.onHurt(n, m.type);
+        if (Q.squad <= 0) die();
+    }
+    function die() {
+        if (Q.dead) return;
+        Q.dead = true; Q.deadT = 0; Q.ended = false; Q.squad = 0;
+        W.shake(1.2);
+        cb.onCrash && cb.onCrash();
+    }
+    function result() {
+        return { score: Q.score, dist: Math.floor(Q.dist), gold: Q.gold, kills: Q.kills, loop: Q.loop, zone: Q.zone, stats: Q.stats, weapon: Q.weapon, maxSquad: Q.maxSquad };
+    }
+    Q.result = result;
+})(window);

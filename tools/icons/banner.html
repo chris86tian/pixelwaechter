@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../game/pixelify.css">
+<style>html, body { margin: 0; width: 1280px; height: 720px; overflow: hidden; font-family: Pixelify, monospace; }
+canvas { position: absolute; inset: 0; width: 1280px; height: 720px; image-rendering: pixelated; }
+.t { position: absolute; left: 50px; top: 70px; font-size: 150px; font-weight: 700; line-height: 1.0; }
+.t span { display: block; text-shadow: 8px 0 0 #15151f, -8px 0 0 #15151f, 0 8px 0 #15151f, 0 -8px 0 #15151f, 8px 8px 0 #15151f, -8px 8px 0 #15151f, 8px -8px 0 #15151f, -8px -8px 0 #15151f, 0 18px 0 rgba(0,0,0,.3); }
+.a { color: #fff; } .b { color: #ffd23f; }</style>
+</head><body><canvas id="c" width="160" height="90"></canvas>
+<div class="t"><span class="a">PIXEL</span><span class="b">WÄCHTER</span></div>
+<script src="pixart.js"></script>
+<script>drawScene(document.getElementById("c"), 160, 90, 122, 86, 1.6);</script>
+</body></html>
