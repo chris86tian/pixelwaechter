@@ -322,13 +322,14 @@
     }
     function mineItem(len) {
         var g = new T.Group(), d = len;
-        cube(g, 3 * B, 7 * B, d, -4.6 - 1.5 * B, 3.5 * B, 0, 'stone');
-        cube(g, 3 * B, 7 * B, d, 4.6 + 1.5 * B, 3.5 * B, 0, 'stone');
+        cube(g, 3 * B, 10 * B, d, -4.6 - 1.5 * B, 5 * B, 0, 'stone');      // hohe Stollenwände
+        cube(g, 3 * B, 10 * B, d, 4.6 + 1.5 * B, 5 * B, 0, 'stone');
         if (Math.random() < 0.35) cube(g, B, B, B, -4.9, rnd(1, 5), rnd(-d / 3, d / 3), 'ore');
         if (Math.random() < 0.35) cube(g, B, B, B, 4.9, rnd(1, 5), rnd(-d / 3, d / 3), 'ore');
-        cube(g, 0.7, 7.8, 0.7, -4.3, 3.9, 0, 'log'); cube(g, 0.7, 7.8, 0.7, 4.3, 3.9, 0, 'log');
-        cube(g, 9.4, 0.7, 0.7, 0, 8.0, 0, 'log');
-        box(g, 0.4, 0.4, 0.4, -3.6, 7.45, 0, lam(0xffd166, 0xffb703)); box(g, 0.4, 0.4, 0.4, 3.6, 7.45, 0, lam(0xffd166, 0xffb703));
+        // Stützbalken hoch über der Kamera (y 8.4), damit der Querbalken nicht durchs Bild zieht
+        cube(g, 0.7, 13.0, 0.7, -4.3, 6.5, 0, 'log'); cube(g, 0.7, 13.0, 0.7, 4.3, 6.5, 0, 'log');
+        cube(g, 9.4, 0.7, 0.7, 0, 13.2, 0, 'log');
+        box(g, 0.4, 0.4, 0.4, -3.75, 6.5, 0, lam(0xffd166, 0xffb703)); box(g, 0.4, 0.4, 0.4, 3.75, 6.5, 0, lam(0xffd166, 0xffb703));
         if (Math.random() < 0.3) cube(g, 2.6, 0.12, d * 0.6, (Math.random() < 0.5 ? -1 : 1) * 6.0, 0.06, 0, 'lava', { emissive: 0xff6a00 });
         return g;
     }
