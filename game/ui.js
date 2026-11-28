@@ -221,7 +221,7 @@
             onLoop: function (n) { setTimeout(function () { toast('🏁 Runde ' + n + ' geschafft! Die Monster werden stärker.'); }, 1800); },
             onCrash: function () { sfx('crash'); musicOn('off'); },
             onEnd: function (r) { runEnded(r); }
-        }, { squad: 3 + p.ups.squad, weapon: p.ups.weapon, rate: p.ups.rate });
+        }, { squad: 5 + p.ups.squad, weapon: p.ups.weapon, rate: p.ups.rate });
         musicOn('run'); sfx('go');
         toast('Halte die Stellung! 🛡️');
     }

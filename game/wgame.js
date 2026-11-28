@@ -26,12 +26,12 @@
     ];
     /* ---------- Monster (eigene Entwürfe) ---------- */
     var MONS = {
-        krabbler: { name: 'Krabbler', hp: 4, speed: 9, power: 2, gold: 1, size: 1.0 },
-        brumm: { name: 'Brummklotz', hp: 13, speed: 6, power: 4, gold: 2, size: 1.5 },
-        bat: { name: 'Fledermaus', hp: 3, speed: 12, power: 2, gold: 1, size: 0.9 },
-        koloss: { name: 'Steinkoloss', hp: 75, speed: 4, power: 10, gold: 8, size: 2.2 },
-        boss: { name: 'Riesen-Brummi', hp: 380, speed: 2.6, power: 30, gold: 60, size: 3.4 },
-        feuer: { name: 'Feuerkugel', hp: 6, speed: 15, power: 4, gold: 1, size: 1.0 }
+        krabbler: { name: 'Krabbler', hp: 4, speed: 9, power: 1, gold: 1, size: 1.0 },
+        brumm: { name: 'Brummklotz', hp: 12, speed: 6, power: 3, gold: 2, size: 1.5 },
+        bat: { name: 'Fledermaus', hp: 3, speed: 12, power: 1, gold: 1, size: 0.9 },
+        koloss: { name: 'Steinkoloss', hp: 70, speed: 4, power: 8, gold: 8, size: 2.2 },
+        boss: { name: 'Riesen-Brummi', hp: 230, speed: 2.2, power: 20, gold: 60, size: 3.4 },
+        feuer: { name: 'Feuerkugel', hp: 6, speed: 15, power: 3, gold: 1, size: 1.0 }
     };
 
     /* ================= Modelle ================= */
@@ -130,9 +130,9 @@
         cb = callbacks || {}; opts = opts || {};
         Q.on = true; Q.dead = false; Q.paused = false; Q.ended = false;
         Q.t = 0; Q.dist = 0; Q.lane = 1; Q.x = 0; Q.score = 0; Q.gold = 0; Q.kills = 0; Q.zone = 0; Q.loop = 0;
-        Q.squad = opts.squad || 3; Q.maxSquad = Q.squad;
+        Q.squad = opts.squad || 5; Q.maxSquad = Q.squad;
         Q.weapon = Math.min(opts.weapon || 0, Q.WEAPONS.length - 1); Q.rateBonus = opts.rate || 0;
-        Q.fireT = 0; Q.spawnT = 2; Q.crateT = 14; Q.boss = null; Q.bossDone = {}; Q.dragonHits = 0;
+        Q.fireT = 0; Q.inv = 0; Q.spawnT = 2; Q.crateT = 14; Q.boss = null; Q.bossDone = {}; Q.dragonHits = 0;
         Q.stats = { bosses: 0, dragon: 0, maxSquad: Q.squad, weapons: Q.weapon, gatesGood: 0 };
         W.resetZone(); W.dragonOn(false); W.coins = [];
         W.player.root.position.set(0, 0, 0); W.player.body.rotation.set(0, 0, 0); W.player.root.visible = true;
@@ -162,7 +162,7 @@
         if (type === 'brumm' || type === 'bat') { g = W.getObstacle(type, 0, th); ob = true; }
         else if (type === 'boss') { g = W.getObstacle('brumm', 0, th); ob = true; g.scale.setScalar(2.3); }
         else g = take(type);
-        var hpMul = (1 + Q.t / 85 + Q.loop * 0.8) * (1 + Math.max(0, Q.squad - 8) * 0.03);   // wird mit Zeit und Truppgröße zäher
+        var hpMul = (1 + Q.t / 95 + Q.loop * 0.8) * (1 + Math.max(0, Q.squad - 8) * 0.03);   // wird mit Zeit und Truppgröße zäher
         var m = { type: type, lane: lane, x: LANES[lane], z: z, hp: Math.ceil(d.hp * hpMul), maxhp: Math.ceil(d.hp * hpMul), d: d, g: g, ob: ob, hop: 0, hopT: rnd(0.4, 1) };
         g.position.set(m.x, 0, z);
         monsters.push(m);
@@ -203,9 +203,9 @@
             return;
         }
         if (r < 0.22) {                                         // Tor-Entscheidung: gut / schlecht / Monster
-            var good = Math.random() < 0.15 ? ['mul', 2] : ['add', 1 + Math.floor(Math.random() * 3) + Q.loop];
+            var good = Math.random() < 0.2 ? ['mul', 2] : ['add', 2 + Math.floor(Math.random() * 3) + Q.loop];
             addGate(lanes[0], z, good[0], good[1]);
-            if (Math.random() < 0.85) addGate(lanes[1], z, 'add', -(2 + Math.floor(Math.random() * (3 + diff * 3))));
+            if (Math.random() < 0.85) addGate(lanes[1], z, 'add', -(1 + Math.floor(Math.random() * (2 + diff * 2))));
             else packIn(lanes[1], z, zl, diff);
             packIn(lanes[2], z - 6, zl, diff);
         } else if (r < 0.55) {                                  // Rudel in einer Spur
@@ -221,8 +221,8 @@
         }
     }
     function packIn(lane, z, zl, diff) {
-        var n = 3 + Math.floor(Math.random() * (2 + diff * 5));
-        for (var i = 0; i < n; i++) addMonster(zl === 1 && Math.random() < 0.3 ? 'brumm' : 'krabbler', lane, z - i * 2.4);
+        var n = 2 + Math.floor(Math.random() * (Q.t < 40 ? 2 : 2 + diff * 4));
+        for (var i = 0; i < n; i++) addMonster(zl === 1 && i === n - 1 && Math.random() < 0.5 ? 'brumm' : 'krabbler', lane, z - i * 2.4);   // Mine: höchstens ein Brummklotz am Rudel-Ende
     }
     function spawnBoss() {
         var zl = zoneOf(Q.dist);
@@ -284,6 +284,7 @@
             Q.boss.spit -= dt;
             if (Q.boss.spit <= 0) { Q.boss.spit = Math.max(0.9, 1.9 - Q.loop * 0.2); var ln = Math.random() < 0.55 ? Q.lane : pick([0, 1, 2]); W.dragonSpit(ln); addMonster('feuer', ln, -70); cb.onSpit && cb.onSpit(); }
         }
+        Q.inv = Math.max(0, Q.inv - dt);
         fire(dt);
         moveAll(dt, spd, now);
         hits();
@@ -331,7 +332,7 @@
         var n = 0, w;
         for (var i = bullets.length - 1; i >= 0; i--) {
             var b = bullets[i];
-            if (!b.alive || b.z < -(Q.boss && Q.boss.dragon ? 82 : b.w.range)) { bullets.splice(i, 1); continue; }   // begrenzte Reichweite: Monster kommen näher
+            if (!b.alive || b.z < -(Q.boss ? 100 : b.w.range)) { bullets.splice(i, 1); continue; }   // begrenzte Reichweite: Monster kommen näher
             b.z -= b.w.speed * dt; b.x += b.vx * dt;
         }
         bulletMesh.material.color.set(Q.WEAPONS[Q.weapon].color);
@@ -360,7 +361,7 @@
             if (m.g.userData.bar) { var f = Math.max(0.01, m.hp / m.maxhp); m.g.userData.bar.scale.x = m.g.userData.barW * f; m.g.userData.bar.position.x = -m.g.userData.barW * (1 - f) / 2; }
             // erreicht den Trupp
             if (m.z > -0.6 - m.d.size / 2) {
-                if (Math.abs(m.x - Q.x) < (m.type === 'koloss' || m.type === 'boss' ? 2.2 : 1.4)) { hurt(Math.round(m.d.power * (1 + Q.loop * 0.5 + Q.t / 300)), m); }
+                if (Math.abs(m.x - Q.x) < (m.type === 'koloss' || m.type === 'boss' ? 2.2 : 1.4)) { hurt(Math.round(m.d.power * (1 + Q.loop * 0.5 + Q.t / 200)), m); }
                 if (m.type === 'boss' && Q.boss && Q.boss.m === m) { Q.boss = null; cb.onBossEnd && cb.onBossEnd(false); }
                 killMonster(k, false); continue;
             }
@@ -460,6 +461,9 @@
         monsters.splice(k, 1);
     }
     function hurt(n, m) {
+        var big = m.type === 'koloss' || m.type === 'boss';
+        if (!big && Q.inv > 0) return;                         // kurze Schutzzeit: ein Rudel löscht nicht den ganzen Trupp aus
+        if (!big) Q.inv = 0.3;
         Q.squad = Math.max(0, Q.squad - n);
         W.shake(0.7); W.burst(Q.x, 1.3, 0, ['#ef4444', '#ffffff', '#ffb703'], 20, 6);
         cb.onHurt && cb.onHurt(n, m.type);
