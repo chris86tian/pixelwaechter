@@ -211,8 +211,8 @@
             onShot: function () { if (++shotN % 2 === 0) sfx('shoot'); },
             onKill: function () { sfx('kill'); },
             onGate: function (d) { if (d > 0) { sfx('gate'); toast('👥 +' + d + ' Wächter!'); } else if (d < 0) { sfx('hurt'); toast('😬 ' + d + ' Wächter'); } },
-            onWeapon: function (w) { sfx('weapon'); toast(w.icon + ' Neue Waffe: <b>' + w.name + '</b>!'); },
-            onCrate: function () { toast('🎁 Waffenkiste! Schieß sie auf!'); },
+            onWeapon: function (w, star) { sfx('weapon'); toast(star ? '⭐ ' + w.name + ' wird stärker! <b>Stern ' + star + '</b>' : w.icon + ' Neue Waffe: <b>' + w.name + '</b>!'); },
+            onCrate: function (tunnel) { toast(tunnel ? '🎁 Vor dem Tunnel: <b>Waffenkiste</b>! Schieß sie auf!' : '🎁 Waffenkiste! Schieß sie auf!'); },
             onHurt: function (n) { sfx('hurt'); toast('💥 −' + n + ' Wächter'); },
             onBoss: function (b) { sfx('boss'); if (b.dragon) sfx('roar'); musicOn('boss'); toast((b.dragon ? '🐉 ' : '👑 ') + b.name + ' greift an!'); },
             onBossEnd: function (won, gold) { musicOn('run'); if (won) { sfx('record'); toast('🏆 Boss besiegt! +' + gold + ' Gold'); } else toast('😵 Der Boss ist durchgebrochen!'); },
@@ -232,7 +232,7 @@
         var l = hud.last;
         if (l.s !== Q.score) { l.s = Q.score; hud.score.textContent = fmt(Q.score); }
         if (l.q !== Q.squad) { l.q = Q.squad; hud.squad.textContent = '👥 ' + Q.squad; }
-        if (l.w !== Q.weapon) { l.w = Q.weapon; var w = Q.WEAPONS[Q.weapon]; hud.weapon.innerHTML = w.icon + ' ' + w.name; }
+        if (l.w !== Q.weapon * 10 + Q.stars) { l.w = Q.weapon * 10 + Q.stars; var w = Q.WEAPONS[Q.weapon]; hud.weapon.innerHTML = w.icon + ' ' + w.name + (Q.stars ? ' <span style="color:#ffd23f">' + '★'.repeat(Q.stars) + '</span>' : ''); }
         if (l.g !== Q.gold) { l.g = Q.gold; hud.gold.textContent = fmt(Q.gold); }
         var tp = Math.round((Q.dist % Q.LOOP_LEN) / Q.LOOP_LEN * 150);
         if (l.tp !== tp) { l.tp = tp; hud.trip.style.transform = 'translateX(' + tp + 'px)'; }
@@ -278,7 +278,7 @@
         W.camMode('shop'); showAvatar('wave', 0);
         var items = UPS.map(function (u) {
             var lvl = p.ups[u[0]], max = lvl >= u[4], cost = max ? 0 : u[5](lvl);
-            var extra = u[0] === 'squad' ? 'Start: ' + (3 + lvl) + ' Wächter' : u[0] === 'weapon' ? 'Start: ' + Q.WEAPONS[lvl].icon + ' ' + Q.WEAPONS[lvl].name : 'Stufe ' + lvl + ' von ' + u[4];
+            var extra = u[0] === 'squad' ? 'Start: ' + (5 + lvl) + ' Wächter' : u[0] === 'weapon' ? 'Start: ' + Q.WEAPONS[lvl].icon + ' ' + Q.WEAPONS[lvl].name : 'Stufe ' + lvl + ' von ' + u[4];
             return btn('<span style="font-size:34px">' + u[1] + '</span><span class="nm">' + u[2] + '</span><span class="sub">' + u[3] + '<br>' + extra + '</span><span class="price">' + (max ? '✓ voll' : '<i class="cn"></i> ' + fmt(cost)) + '</span>', 'up', u[0], { cls: max ? 'on' : (p.gold < cost ? 'locked' : '') });
         }).join('');
         show('<div class="col" style="width:640px;gap:12px;height:100%">' +

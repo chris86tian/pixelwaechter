@@ -543,6 +543,7 @@
         dragon = { g: d, body: body, neck: neck, head: head, jaw: jaw, glow: glow, wl: wl, wr: wr, tail: tail, on: false, a: 0, spit: 0, x: 0, y: 30, z: -60 };
     }
     W.dragonOn = function (on) { if (dragon) dragon.on = on; };
+    W._animDragon = function (dt) { animateDragon(dt); };   // für Balance-Simulationen
     W.dragonSpit = function (lane) { if (dragon) { dragon.spit = 0.7; dragon.spitX = W.LANES[lane]; } };
     W.dragonMouth = function () { return dragon ? { x: dragon.x, y: dragon.y - 0.5 * DS, z: dragon.z + 4.5 * DS } : { x: 0, y: 12, z: -74 }; };
     function animateDragon(dt) {

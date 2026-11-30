@@ -22,8 +22,10 @@
         { id: 'double', name: 'Doppelblaster', icon: '💫', rate: 4.2, dmg: 1, per: 2, speed: 66, range: 44, color: 0x5ef2ff },
         { id: 'laser', name: 'Laser', icon: '🔆', rate: 3.8, dmg: 2, per: 1, pierce: 3, speed: 95, range: 56, color: 0xff4fb8 },
         { id: 'spread', name: 'Funkenwerfer', icon: '🎇', rate: 4.2, dmg: 1.6, per: 1, spread: true, speed: 62, range: 38, color: 0xff8a3d },
-        { id: 'rocket', name: 'Raketen', icon: '🚀', rate: 2.2, dmg: 6, per: 1, splash: 2.4, speed: 48, range: 50, color: 0xffffff }
+        { id: 'rocket', name: 'Raketen', icon: '🚀', rate: 2.2, dmg: 6, per: 1, splash: 2.4, speed: 48, range: 50, color: 0xffffff },
+        { id: 'thunder', name: 'Blitzkanone', icon: '⚡', rate: 3.0, dmg: 5, per: 1, pierce: 3, splash: 1.8, speed: 110, range: 70, color: 0x7df9ff }
     ];
+    var MAX_STARS = 5;   // nach der besten Waffe: Kraft-Sterne (+25 % Schaden je Stern)
     /* ---------- Monster (eigene Entwürfe) ---------- */
     var MONS = {
         krabbler: { name: 'Krabbler', hp: 4, speed: 9, power: 1, gold: 1, size: 1.0 },
@@ -132,7 +134,7 @@
         Q.t = 0; Q.dist = 0; Q.lane = 1; Q.x = 0; Q.score = 0; Q.gold = 0; Q.kills = 0; Q.zone = 0; Q.loop = 0;
         Q.squad = opts.squad || 5; Q.maxSquad = Q.squad;
         Q.weapon = Math.min(opts.weapon || 0, Q.WEAPONS.length - 1); Q.rateBonus = opts.rate || 0;
-        Q.fireT = 0; Q.inv = 0; Q.spawnT = 2; Q.crateT = 14; Q.boss = null; Q.bossDone = {}; Q.dragonHits = 0;
+        Q.fireT = 0; Q.inv = 0; Q.stars = 0; Q.tunnelCrate = {}; Q.spawnT = 2; Q.crateT = 14; Q.boss = null; Q.bossDone = {}; Q.dragonHits = 0;
         Q.stats = { bosses: 0, dragon: 0, maxSquad: Q.squad, weapons: Q.weapon, gatesGood: 0 };
         W.resetZone(); W.dragonOn(false); W.coins = [];
         W.player.root.position.set(0, 0, 0); W.player.body.rotation.set(0, 0, 0); W.player.root.visible = true;
@@ -162,7 +164,7 @@
         if (type === 'brumm' || type === 'bat') { g = W.getObstacle(type, 0, th); ob = true; }
         else if (type === 'boss') { g = W.getObstacle('brumm', 0, th); ob = true; g.scale.setScalar(2.3); }
         else g = take(type);
-        var hpMul = (1 + Q.t / 95 + Q.loop * 0.8) * (1 + Math.max(0, Q.squad - 8) * 0.03);   // wird mit Zeit und Truppgröße zäher
+        var hpMul = 1 + Math.min(Q.t, 360) / 90 + Q.loop * 0.8 + Math.max(0, Q.squad - 10) * 0.02;   // wird mit Zeit, Runde und Truppgröße zäher
         var m = { type: type, lane: lane, x: LANES[lane], z: z, hp: Math.ceil(d.hp * hpMul), maxhp: Math.ceil(d.hp * hpMul), d: d, g: g, ob: ob, hop: 0, hopT: rnd(0.4, 1) };
         g.position.set(m.x, 0, z);
         monsters.push(m);
@@ -182,15 +184,16 @@
         o.g.userData.pane.material.color.set(good ? (o.kind === 'mul' ? 0x22c55e : 0x3b82f6) : 0xef4444);
         drawLabel(o.g, txt, good ? (o.kind === 'mul' ? '#1fb04f' : '#2563eb') : '#e2483d');
     }
-    function addCrate(lane, z) {
-        var nw = Math.min(Q.weapon + 1, Q.WEAPONS.length - 1);
-        if (nw === Q.weapon) return null;
-        var g = take('crate'), hp = 14 + Q.weapon * 10, c = { lane: lane, x: LANES[lane], z: z, hp: hp, maxhp: hp, w: nw, g: g, shown: -1 };
+    function addCrate(lane, z, easy) {
+        var nw = Math.min(Q.weapon + 1, Q.WEAPONS.length - 1), star = nw === Q.weapon;
+        if (star && Q.stars >= MAX_STARS) return null;          // beste Waffe + alle Sterne: keine Kisten mehr
+        var hp = easy ? 6 : 14 + Q.weapon * 10 + Q.stars * 12;
+        var g = take('crate'), c = { lane: lane, x: LANES[lane], z: z, hp: hp, maxhp: hp, w: nw, star: star, g: g, shown: -1 };
         g.position.set(c.x, 0, z);
         crates.push(c); updCrate(c);
         return c;
     }
-    function updCrate(c) { var v = Math.ceil(c.hp); if (v === c.shown) return; c.shown = v; drawLabel(c.g, Q.WEAPONS[c.w].icon + ' ' + v, '#7c3aed'); }
+    function updCrate(c) { var v = Math.ceil(c.hp); if (v === c.shown) return; c.shown = v; drawLabel(c.g, (c.star ? '⭐' : Q.WEAPONS[c.w].icon) + ' ' + v, c.star ? '#d97706' : '#7c3aed'); }
 
     function spawnWave() {
         var z = -110, zl = zoneOf(Q.dist - z), diff = Math.min(1.5, Q.t / 150) + Q.loop * 0.4;
@@ -277,6 +280,11 @@
             Q.spawnT = Math.max(0.75, 2.0 - Q.t * 0.008 - Q.loop * 0.25) * (Q.boss ? 1.8 : 1);
             spawnWave();
         }
+        var lp2 = Q.dist % LOOP_LEN;
+        if (!Q.tunnelCrate[Q.loop] && lp2 > ZONE_LEN - 140 && lp2 < ZONE_LEN) {
+            Q.tunnelCrate[Q.loop] = true;
+            if (addCrate(Q.lane, -80, true)) cb.onCrate && cb.onCrate(true);
+        }
         Q.crateT -= dt;
         if (Q.crateT <= 0 && !Q.boss) { Q.crateT = rnd(22, 32); if (addCrate(pick([0, 1, 2]), -110)) cb.onCrate && cb.onCrate(); }
         // Drache
@@ -295,7 +303,7 @@
         Q.fireT -= dt;
         if (Q.fireT > 0) return;
         Q.fireT = 1 / (w.rate * (1 + Q.rateBonus * 0.12));
-        var shooters = Math.min(Q.squad, 8), dmgMul = 1 + Math.max(0, Math.min(Q.squad, 40) - shooters) * 0.05;   // max. 8 sichtbare Schützen, größerer Trupp = stärkere Schüsse
+        var shooters = Math.min(Q.squad, 8), dmgMul = (1 + Math.max(0, Math.min(Q.squad, 40) - shooters) * 0.05) * (1 + Q.stars * 0.25);   // max. 8 sichtbare Schützen, größerer Trupp = stärkere Schüsse
         for (var i = 0; i < shooters; i++) {
             var sp = slotPos(i - 1);
             for (var k = 0; k < w.per; k++) {
@@ -339,7 +347,7 @@
         for (var j = 0; j < bullets.length && n < MAXB; j++) {
             var bb = bullets[j]; w = bb.w;
             p4.set(bb.x, bb.y, bb.z); q4.identity();
-            if (w.id === 'rocket') s4.set(0.3, 0.3, 0.9); else if (w.id === 'laser') s4.set(0.12, 0.12, 1.6); else s4.set(0.2, 0.2, 0.55);
+            if (w.id === 'rocket') s4.set(0.3, 0.3, 0.9); else if (w.id === 'laser') s4.set(0.12, 0.12, 1.6); else if (w.id === 'thunder') s4.set(0.26, 0.26, 1.5); else s4.set(0.2, 0.2, 0.55);
             m4.compose(p4, q4, s4); bulletMesh.setMatrixAt(n++, m4);
         }
         bulletMesh.count = n; bulletMesh.instanceMatrix.needsUpdate = true;
@@ -361,7 +369,7 @@
             if (m.g.userData.bar) { var f = Math.max(0.01, m.hp / m.maxhp); m.g.userData.bar.scale.x = m.g.userData.barW * f; m.g.userData.bar.position.x = -m.g.userData.barW * (1 - f) / 2; }
             // erreicht den Trupp
             if (m.z > -0.6 - m.d.size / 2) {
-                if (Math.abs(m.x - Q.x) < (m.type === 'koloss' || m.type === 'boss' ? 2.2 : 1.4)) { hurt(Math.round(m.d.power * (1 + Q.loop * 0.5 + Q.t / 200)), m); }
+                if (Math.abs(m.x - Q.x) < (m.type === 'koloss' || m.type === 'boss' ? 2.2 : 1.4)) { hurt(Math.round(m.d.power * (1 + Q.loop * 0.4 + Math.min(1, Q.t / 240))), m); }
                 if (m.type === 'boss' && Q.boss && Q.boss.m === m) { Q.boss = null; cb.onBossEnd && cb.onBossEnd(false); }
                 killMonster(k, false); continue;
             }
@@ -423,10 +431,12 @@
                 if (Math.abs(b.x - cr.x) < 1.2 && b.z < cr.z + 1 && b.z > cr.z - 2.2) {
                     cr.hp -= dmg; b.alive = false; updCrate(cr);
                     if (cr.hp <= 0) {
-                        Q.weapon = Math.max(Q.weapon, cr.w); Q.stats.weapons = Math.max(Q.stats.weapons, Q.weapon);
+                        if (cr.star) Q.stars = Math.min(MAX_STARS, Q.stars + 1);
+                        else Q.weapon = Math.max(Q.weapon, cr.w);
+                        Q.stats.weapons = Math.max(Q.stats.weapons, Q.weapon);
                         W.burst(cr.x, 1.2, cr.z, ['#ffd23f', '#a855f7', '#ffffff'], 30, 7);
                         free(cr.g); crates.splice(c, 1);
-                        cb.onWeapon && cb.onWeapon(Q.WEAPONS[Q.weapon]);
+                        cb.onWeapon && cb.onWeapon(Q.WEAPONS[Q.weapon], cr.star ? Q.stars : 0);
                     }
                     break;
                 }
@@ -464,6 +474,7 @@
         var big = m.type === 'koloss' || m.type === 'boss';
         if (!big && Q.inv > 0) return;                         // kurze Schutzzeit: ein Rudel löscht nicht den ganzen Trupp aus
         if (!big) Q.inv = 0.3;
+        else n = Math.max(4, Math.min(n, Math.ceil(Q.squad * (m.type === 'boss' ? 0.6 : 0.45))));   // ein großer Treffer kostet höchstens knapp die Hälfte
         Q.squad = Math.max(0, Q.squad - n);
         W.shake(0.7); W.burst(Q.x, 1.3, 0, ['#ef4444', '#ffffff', '#ffb703'], 20, 6);
         cb.onHurt && cb.onHurt(n, m.type);
@@ -482,7 +493,7 @@
     Q._view = function () { return { monsters: monsters, gates: gates, crates: crates }; };
     Q.simulate = function (seconds, bot, dt) {
         dt = dt || 1 / 20; var steps = Math.round(seconds / dt);
-        for (var i = 0; i < steps && Q.on && !Q.dead; i++) { if (bot) bot(Q); var p = Q.paused; Q.paused = false; Q.step(dt); Q.paused = p; }
+        for (var i = 0; i < steps && Q.on && !Q.dead; i++) { if (bot) bot(Q); var p = Q.paused; Q.paused = false; W.camMode('run'); W._animDragon(dt); Q.step(dt); Q.paused = p; }
         return result();
     };
 })(window);
