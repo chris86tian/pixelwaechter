@@ -5,15 +5,15 @@
     var W = G.NSW, T = G.THREE;
     var Q = { on: false };
     G.PWG = Q;
-    var LANES = W.LANES, ZONE_LEN = 450, LOOP_LEN = ZONE_LEN * 4, MAXS = 24, MAXB = 220;
+    var LANES = W.LANES, NZ = W.ZONES.length, ZONE_LEN = 450, LOOP_LEN = ZONE_LEN * NZ, MAXS = 24, MAXB = 220;
     var H = null, cb = {};
     var monsters = [], bullets = [], gates = [], crates = [];
     var soldierMesh = null, bulletMesh = null, pools = {};
 
     function rnd(a, b) { return a + Math.random() * (b - a); }
     function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
-    function zoneOf(d) { return Math.floor(Math.max(0, d) / ZONE_LEN) % 4; }
-    function themeOf(z) { return z < 2 ? 'bonbon' : 'never'; }
+    function zoneOf(d) { return Math.floor(Math.max(0, d) / ZONE_LEN) % NZ; }
+    function themeOf(z) { return W.ZONES[z].th; }
     Q.ZONE_LEN = ZONE_LEN; Q.LOOP_LEN = LOOP_LEN;
 
     /* ---------- Waffen ---------- */
@@ -33,10 +33,17 @@
         bat: { name: 'Fledermaus', hp: 3, speed: 12, power: 1, gold: 1, size: 0.9 },
         koloss: { name: 'Steinkoloss', hp: 70, speed: 4, power: 8, gold: 8, size: 2.2 },
         feuer: { name: 'Feuerkugel', hp: 6, speed: 15, power: 3, gold: 1, size: 1.0 },
+        // Grusel
+        geist: { name: 'Gruselgeist', icon: '👻', hp: 6, speed: 7, power: 2, gold: 2, size: 1.3, tip: 'Nur treffbar, wenn er sichtbar ist!' },
+        knall: { name: 'Knallkopf', icon: '💣', hp: 5, speed: 11, power: 0, gold: 3, size: 1.2, boom: true, tip: 'Abschießen, bevor er bei dir explodiert!' },
+        skelett: { name: 'Klapperskelett', icon: '💀', hp: 6, speed: 9, power: 1, gold: 2, size: 1.1 },
+        koenig: { name: 'Knochenkönig', icon: '💀', boss: true, hp: 320, speed: 2, power: 26, gold: 100, size: 3.8 },
+        schaedel: { name: 'Feuerschädel', icon: '💀', hazard: true, small: true, speed: 18, size: 1.3 },
+        geysir: { name: 'Lava-Geysir', icon: '🌋', hazard: true, speed: 0, size: 2.2, ob: 'fire', th: 'hell' },
         // Bosse
         frosti: { name: 'Frosti XXL', icon: '⛄', boss: true, hp: 260, speed: 2, power: 22, gold: 70, size: 3.6 },
         boss: { name: 'Riesen-Brummi', icon: '👑', boss: true, hp: 240, speed: 2, power: 20, gold: 60, size: 3.4 },
-        golem: { name: 'Kristall-Golem', icon: '💎', boss: true, hp: 280, speed: 2, power: 24, gold: 80, size: 3.6 },
+        golem: { name: 'Kristall-Golem', icon: '💎', boss: true, hp: 210, speed: 2, power: 24, gold: 80, size: 3.6 },
         // Hindernisse: nicht zerstörbar – nur Ausweichen hilft
         schneeball: { name: 'Riesen-Schneeball', icon: '⚪', hazard: true, speed: 6, size: 2.4, ob: 'snowball' },
         lore: { name: 'Lore', icon: '🛒', hazard: true, speed: 12, size: 2.6, ob: 'cart', len: 2.6, th: 'bonbon' },
@@ -48,7 +55,7 @@
     Q.MONS = MONS;
     // Boss-Reihenfolge wechselt jede Runde (Zone 0–2), in der Drachenschlucht wartet immer der Drache
     var BOSS_ORDER = [['frosti', 'boss', 'golem'], ['boss', 'golem', 'frosti'], ['golem', 'frosti', 'boss']];
-    var HAZ_OF_ZONE = ['schneeball', 'lore', 'kristall', 'flamme'];
+    var HAZ_OF_ZONE = ['schneeball', 'lore', 'kristall', 'flamme', 'geysir'];
 
     /* ================= Modelle ================= */
     function setupModels() {
@@ -68,7 +75,7 @@
         bulletMesh = new T.InstancedMesh(H.geo.box, new T.MeshBasicMaterial({ color: 0xffffff }), MAXB);
         bulletMesh.count = 0; bulletMesh.frustumCulled = false; H.scene.add(bulletMesh);
         // Vorwärmen: jedes Modell einmal bauen
-        ['krabbler', 'koloss', 'feuer', 'gate', 'crate', 'frosti', 'golem', 'wurf', 'splitter'].forEach(function (k) { var g = take(k); free(g); });
+        ['krabbler', 'koloss', 'feuer', 'gate', 'crate', 'frosti', 'golem', 'wurf', 'splitter', 'geist', 'knall', 'skelett', 'koenig', 'schaedel'].forEach(function (k) { var g = take(k); free(g); });
     }
     function take(type) {
         var p = pools[type] = pools[type] || [], g = p.pop();
@@ -133,6 +140,50 @@
         } else if (type === 'splitter') {      // Kristallsplitter des Golems
             var sp = H.box(g, 1.0, 1.0, 1.0, 0, 1.1, 0, H.lam(0xc4b5fd, 0x7c3aed)); sp.rotation.z = Math.PI / 4;
             g.userData.anim = function (t) { sp.rotation.y = t * 7; };
+        } else if (type === 'geist') {         // Gruselgeist: halb durchsichtig, verschwindet immer wieder
+            var gm = new T.MeshLambertMaterial({ color: 0xf2f4ff, emissive: 0x8fa0ff, emissiveIntensity: 0.55, transparent: true, opacity: 0.85 });
+            var gb = new T.Group(); g.add(gb);
+            H.box(gb, 1.3, 1.4, 1.0, 0, 1.5, 0, gm); H.box(gb, 1.0, 0.6, 0.8, 0, 0.55, 0, gm); H.box(gb, 0.5, 0.35, 0.6, 0.35, 0.15, 0, gm);
+            var eye = new T.MeshBasicMaterial({ color: 0x111122 });
+            H.box(gb, 0.28, 0.36, 0.08, -0.3, 1.7, 0.52, eye); H.box(gb, 0.28, 0.36, 0.08, 0.3, 1.7, 0.52, eye); H.box(gb, 0.3, 0.3, 0.08, 0, 1.2, 0.52, eye);
+            g.userData.mat = gm; g.userData.gb = gb;
+            g.userData.anim = function (t) { gb.position.y = Math.sin(t * 3 + g.id) * 0.25; gb.rotation.z = Math.sin(t * 2 + g.id) * 0.08; };
+        } else if (type === 'knall') {         // Knallkopf: Zündschnur-Bombe mit grimmigem Gesicht (eigene Figur)
+            if (!pools._knface) {
+                var kc = document.createElement('canvas'); kc.width = kc.height = 8; var kg = kc.getContext('2d');
+                kg.fillStyle = '#c0262d'; kg.fillRect(0, 0, 8, 8); kg.fillStyle = '#111111';
+                kg.fillRect(1, 1, 2, 1); kg.fillRect(5, 1, 2, 1); kg.fillRect(1, 2, 2, 2); kg.fillRect(5, 2, 2, 2);
+                kg.fillStyle = '#ffe14d'; kg.fillRect(2, 3, 1, 1); kg.fillRect(5, 3, 1, 1);
+                kg.fillStyle = '#111111'; kg.fillRect(1, 5, 6, 2); kg.fillStyle = '#ffffff'; kg.fillRect(2, 5, 1, 1); kg.fillRect(4, 5, 1, 1); kg.fillRect(6, 6, 1, 1); kg.fillRect(3, 6, 1, 1);
+                var kt = new T.CanvasTexture(kc); kt.magFilter = T.NearestFilter; kt.minFilter = T.NearestFilter;
+                pools._knface = kt;
+            }
+            var side2 = new T.MeshLambertMaterial({ color: 0x8f1d22, emissive: 0x000000 }), front = new T.MeshLambertMaterial({ map: pools._knface, emissive: 0x000000 });
+            var kb2 = new T.Mesh(H.geo.box, [side2, side2, side2, side2, front, side2]); kb2.scale.set(1.3, 1.3, 1.3); kb2.position.y = 0.9; g.add(kb2);
+            H.box(g, 1.4, 0.25, 1.4, 0, 0.35, 0, H.lam(0x1f1f1f));
+            H.box(g, 0.15, 0.55, 0.15, 0.2, 1.8, 0, H.lam(0x6b4a2a));
+            var spark = H.box(g, 0.3, 0.3, 0.3, 0.2, 2.15, 0, H.lam(0xffe14d, 0xffb703));
+            g.userData.flash = [side2, front];
+            g.userData.anim = function (t) { var k = 0.7 + Math.abs(Math.sin(t * 20)) * 0.6; spark.scale.set(k, k, k); kb2.position.y = 0.9 + Math.abs(Math.sin(t * 9)) * 0.15; };
+        } else if (type === 'skelett') {       // Klapperskelett (Hölle)
+            H.cube(g, 0.9, 1.0, 0.5, 0, 1.15, 0, 'ribs');
+            H.cube(g, 0.85, 0.8, 0.8, 0, 2.05, 0, 'skull', { glow: 'skullE' });
+            var sl = H.box(g, 0.9, 0.65, 0.3, 0, 0.35, 0, H.lam(0xd8ccb2));
+            g.userData.anim = function (t) { sl.scale.x = 0.9 + Math.sin(t * 18) * 0.25; };
+        } else if (type === 'koenig') {        // Boss: Knochenkönig mit Krone und Umhang
+            H.box(g, 3.0, 3.6, 0.3, 0, 2.6, -0.9, H.lam(0x7a0a12, 0x2a0004));
+            H.cube(g, 2.6, 2.6, 1.4, 0, 2.6, 0, 'ribs');
+            H.cube(g, 2.0, 1.9, 1.9, 0, 4.9, 0, 'skull', { glow: 'skullE' });
+            var gold = H.lam(0xffd23f, 0x8a5a00);
+            H.box(g, 2.1, 0.35, 2.0, 0, 6.0, 0, gold); [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8], [0, 0.85]].forEach(function (q) { H.box(g, 0.35, 0.6, 0.35, q[0], 6.45, q[1], gold); });
+            var ka = H.cube(g, 0.6, 2.4, 0.6, -1.7, 2.6, 0, 'bone'), kb = H.cube(g, 0.6, 2.4, 0.6, 1.7, 2.6, 0, 'bone');
+            H.cube(g, 0.7, 1.4, 0.7, -0.6, 0.7, 0, 'bone'); H.cube(g, 0.7, 1.4, 0.7, 0.6, 0.7, 0, 'bone');
+            hpBar(g, 3.0, 7.2);
+            g.userData.anim = function (t) { ka.rotation.x = Math.sin(t * 3) * 0.5; kb.rotation.x = -Math.sin(t * 3) * 0.5; };
+        } else if (type === 'schaedel') {      // Feuerschädel des Knochenkönigs
+            var sk = H.cube(g, 1.1, 1.1, 1.1, 0, 1.1, 0, 'skull', { glow: 'skullE' });
+            H.box(g, 0.8, 0.8, 1.6, 0, 1.1, -0.9, H.lam(0xff6a00, 0xff3d00));
+            g.userData.anim = function (t) { sk.rotation.y = Math.sin(t * 10) * 0.3; };
         } else if (type === 'gate') {          // Tor: +N / ×2 / −N (anschießen erhöht den Wert)
             var post = H.lam(0xe9e3ff);
             H.box(g, 0.3, 3.2, 0.3, -1.2, 1.6, 0, post); H.box(g, 0.3, 3.2, 0.3, 1.2, 1.6, 0, post);
@@ -173,7 +224,7 @@
         Q.t = 0; Q.dist = 0; Q.lane = 1; Q.x = 0; Q.score = 0; Q.gold = 0; Q.kills = 0; Q.zone = 0; Q.loop = 0;
         Q.squad = opts.squad || 5; Q.maxSquad = Q.squad;
         Q.weapon = Math.min(opts.weapon || 0, Q.WEAPONS.length - 1); Q.rateBonus = opts.rate || 0;
-        Q.fireT = 0; Q.inv = 0; Q.stars = 0; Q.shieldHits = 0; Q.bought = { squad: 0, shield: 0 }; Q.shopPending = false; Q.owned = {}; Q.owned[0] = Q.owned[Q.weapon] = true; Q.tunnelCrate = {}; Q.spawnT = 2; Q.crateT = 22; Q.hazT = 0; Q.seenHaz = {}; Q.boss = null; Q.bossDone = {}; Q.dragonHits = 0; Q.spits = 0;
+        Q.fireT = 0; Q.inv = 0; Q.stars = 0; Q.shieldHits = 0; Q.bought = { squad: 0, shield: 0 }; Q.shopPending = false; Q.owned = {}; Q.owned[0] = Q.owned[Q.weapon] = true; Q.tunnelCrate = {}; Q.spawnT = 2; Q.crateT = 22; Q.hazT = 0; Q.seenHaz = {}; Q.seenMon = {}; Q.boss = null; Q.bossDone = {}; Q.dragonHits = 0; Q.spits = 0;
         Q.stats = { bosses: 0, dragon: 0, maxSquad: Q.squad, weapons: Q.weapon, gatesGood: 0 };
         W.resetZone(); W.dragonOn(false); W.coins = [];
         W.player.root.position.set(0, 0, 0); W.player.body.rotation.set(0, 0, 0); W.player.root.visible = true; W.player.shield.visible = false;
@@ -200,14 +251,17 @@
     /* ---------- Erzeugen ---------- */
     function addMonster(type, lane, z) {
         var d = MONS[type], th = themeOf(zoneOf(Q.dist - z)), g, ob = false;
-        if (d.ob) { g = W.getObstacle(d.ob, d.len || 0, d.th || th); ob = true; if (type === 'flamme' && g.userData.ball) g.userData.ball.position.y = 1.0; }
+        if (d.ob) { g = W.getObstacle(d.ob, d.len || 0, d.th || th); ob = true; if ((type === 'flamme' || type === 'geysir') && g.userData.ball) g.userData.ball.position.y = 1.0; }
         else if (type === 'brumm' || type === 'bat') { g = W.getObstacle(type, 0, th); ob = true; }
         else if (type === 'boss') { g = W.getObstacle('brumm', 0, th); ob = true; g.scale.setScalar(2.3); }
         else g = take(type);
-        if (type === 'frosti' || type === 'golem') g.scale.setScalar(1.3);
+        if (d.boss) g.scale.setScalar(1.3);
+        if (!Q.seenMon[type] && d.tip) { Q.seenMon[type] = true; cb.onNewMonster && cb.onNewMonster(d); }
         var hpMul = 1 + Math.min(Q.t, 480) / 100 + Q.loop * 1.0 + Math.max(0, Q.squad - 10) * 0.012;   // wird mit Zeit, Runde und Truppgröße zäher
         var hp = d.hazard ? Infinity : Math.ceil(d.hp * hpMul);
-        var m = { type: type, lane: lane, x: LANES[lane], z: z, hp: hp, maxhp: hp, d: d, g: g, ob: ob, hop: 0, hopT: rnd(0.4, 1) };
+        var m = { type: type, lane: lane, x: LANES[lane], z: z, hp: hp, maxhp: hp, d: d, g: g, ob: ob, hop: 0, hopT: rnd(0.4, 1), fadeT: rnd(0.8, 1.6), faded: false };
+        if (g.userData.mat) g.userData.mat.opacity = 0.85;
+        if (g.userData.flash) g.userData.flash.forEach(function (mt) { mt.emissive.setHex(0x000000); });
         g.position.set(m.x, 0, z);
         monsters.push(m);
         return m;
@@ -240,6 +294,17 @@
         var z = -110, zl = zoneOf(Q.dist - z), diff = Math.min(1.5, Q.t / 150) + Q.loop * 0.4;
         if (Q.boss) { packIn(pick([0, 1, 2]), z, zl, 0); return; }   // während des Bosskampfs nur kleine Monster
         if (Q.t > 18 && Q.hazT <= 0 && Math.random() < Math.min(0.34, 0.15 + diff * 0.08)) { spawnHazard(z, zl, diff); return; }
+        if ((zl === 1 || zl === 4) && Math.random() < 0.24) {                  // Geister-Schwarm (Mine und Hölle)
+            var gn = 2 + Math.floor(Math.random() * (2 + diff * 2));
+            for (var gi = 0; gi < gn; gi++) addMonster('geist', pick([0, 1, 2]), z - gi * 4);
+            cb.onGhosts && cb.onGhosts(); return;
+        }
+        if (Q.t > 40 && Math.random() < (zl === 4 ? 0.22 : 0.08 + diff * 0.04)) {   // Knallkopf-Kette
+            var kl = pick([0, 1, 2]), kn = 1 + Math.floor(Math.random() * (zl === 4 ? 3 : 2));
+            for (var ki = 0; ki < kn; ki++) addMonster('knall', ki ? pick([0, 1, 2]) : kl, z - ki * 5);
+            if (Math.random() < 0.5) packIn(pick([0, 1, 2].filter(function (x) { return x !== kl; })), z - 3, zl, diff);
+            return;
+        }
         var r = Math.random();
         var lanes = [0, 1, 2].sort(function () { return Math.random() - 0.5; });
         if (Q.t > 35 && Math.random() < 0.12 + diff * 0.08) {          // Monster-Wand über alle Spuren
@@ -278,10 +343,20 @@
     }
     function packIn(lane, z, zl, diff) {
         var n = 2 + Math.floor(Math.random() * (Q.t < 40 ? 2 : 2 + diff * 3));
-        for (var i = 0; i < n; i++) addMonster(zl === 1 && i === n - 1 && Math.random() < 0.5 ? 'brumm' : 'krabbler', lane, z - i * 2.4);   // Mine: höchstens ein Brummklotz am Rudel-Ende
+        var base = zl === 4 ? 'skelett' : 'krabbler';
+        for (var i = 0; i < n; i++) {
+            var tp = base;
+            if (i === n - 1) { if (zl === 1 && Math.random() < 0.5) tp = 'brumm'; else if (Q.t > 40 && Math.random() < (zl === 4 ? 0.35 : 0.12)) tp = 'knall'; }   // Rudel-Ende: Brummklotz (Mine) oder Knallkopf
+            addMonster(tp, lane, z - i * 2.4);
+        }
     }
     function spawnBoss() {
         var zl = zoneOf(Q.dist);
+        if (zl === 4) {                                         // Totenkopf-Hölle: der Knochenkönig
+            var km = addMonster('koenig', 1, -105);
+            Q.boss = { m: km, kind: 'koenig', icon: '💀', hp: km.hp, maxhp: km.maxhp, name: 'Knochenkönig' + (Q.loop ? ' Stufe ' + (Q.loop + 1) : ''), phase: 'walk', atkT: 2.0, n: 0 };
+            cb.onBoss && cb.onBoss(Q.boss); return;
+        }
         if (zl === 3) {                                         // Drachenschlucht: der Drache ist der Endgegner
             var hp = Math.ceil(420 * (1 + Q.loop * 1.0));
             Q.boss = { dragon: true, icon: '🐉', hp: hp, maxhp: hp, spit: 2.5, name: 'Der Drache' + (Q.loop ? ' Stufe ' + (Q.loop + 1) : '') };
@@ -300,7 +375,7 @@
         var m = B.m, L = Q.loop;
         if (B.kind === 'golem') {                                    // Schild: an = unverwundbar, wirft Splitter
             B.shieldT -= dt;
-            if (B.shieldT <= 0) { B.shield = !B.shield; B.shieldT = B.shield ? 2.6 + L * 0.3 : 3.4; m.g.userData.shield.visible = B.shield; cb.onShield && cb.onShield(B.shield); }
+            if (B.shieldT <= 0) { B.shield = !B.shield; B.shieldT = B.shield ? 2.2 + L * 0.3 : 3.6; m.g.userData.shield.visible = B.shield; cb.onShield && cb.onShield(B.shield); }
         }
         if (B.phase !== 'hold') return;
         B.atkT -= dt; if (B.atkT > 0) return;
@@ -314,6 +389,12 @@
             B.atkT = Math.max(1.4, 2.6 - L * 0.3);
             var ln = pick([0, 1, 2]); packIn(ln, m.z + 3, 1, 0.3 + L * 0.2);
             if (B.n % 2 === 0) addMonster('lore', pick([0, 1, 2].filter(function (x) { return x !== ln; })), -100);
+            cb.onThrow && cb.onThrow();
+        } else if (B.kind === 'koenig') {                            // Feuerschädel-Salven, ruft Skelette und Knallköpfe; ab halber Kraft wütend
+            if (!B.rage && m.hp < m.maxhp / 2) { B.rage = true; cb.onRage && cb.onRage(B); }
+            B.atkT = Math.max(0.7, 1.4 - L * 0.15) * (B.rage ? 0.7 : 1);
+            if (B.n % 4 === 0) { var sl = pick([0, 1, 2]); packIn(sl, m.z + 3, 4, 0.4 + L * 0.2); addMonster('knall', pick([0, 1, 2].filter(function (x) { return x !== sl; })), m.z + 3); }
+            else { var fs = pick([0, 1, 2]); [0, 1, 2].forEach(function (l) { if (l !== fs) addMonster('schaedel', l, m.z + 2); }); }
             cb.onThrow && cb.onThrow();
         } else if (B.kind === 'golem') {                             // Splitter-Salven, solange das Schild an ist
             if (!B.shield) { B.atkT = 0.3; return; }
@@ -454,6 +535,20 @@
             if (m.type === 'bat' && m.z < -35) {                 // Fledermäuse wechseln in der Ferne die Spur
                 m.hopT -= dt; if (m.hopT <= 0) { m.hopT = rnd(0.8, 1.4); m.lane = m.lane === 1 ? pick([0, 2]) : 1; }
             }
+            if (m.type === 'geist') {                            // erscheint und verschwindet, schwebt zur Spur des Trupps
+                m.fadeT -= dt;
+                if (m.fadeT <= 0) { m.faded = !m.faded; m.fadeT = m.faded ? 0.8 : rnd(1.1, 1.7); m.g.userData.mat.opacity = m.faded ? 0.12 : 0.85; }
+                m.hopT -= dt; if (m.hopT <= 0 && m.z < -15) { m.hopT = rnd(1.2, 2.2); m.lane = Math.random() < 0.55 ? Q.lane : pick([0, 1, 2]); }
+            }
+            if (m.type === 'knall' && m.z > -16) {               // blinkt kurz vor der Explosion
+                var fl = Math.sin(now * 28) > 0 ? 0xffffff : 0x000000; m.g.userData.flash.forEach(function (mt) { mt.emissive.setHex(fl); });
+                if (m.z > -3) {
+                    var dxk = Math.abs(m.x - Q.x);
+                    explode(m.x, m.z);
+                    if (dxk < 1.6) hurt(1, m); else if (dxk < 3.2) { m.half = true; hurt(1, m); }
+                    killMonster(k, false); continue;
+                }
+            }
             m.x += (LANES[m.lane] - m.x) * (1 - Math.exp(-dt * 4));
             var hop = (m.type === 'brumm' || m.type === 'boss') ? Math.abs(Math.sin(now * 5 + k)) * (m.type === 'boss' ? 0.8 : 0.5) : 0;
             m.g.position.set(m.x, 0, m.z);
@@ -500,13 +595,13 @@
             // Monster
             for (var k = 0; k < monsters.length; k++) {
                 var m = monsters[k], r = m.d.size * 0.55 + 0.25;
-                if (m.d.hazard) continue;                             // Hindernisse sind unzerstörbar – Schüsse fliegen vorbei
+                if (m.d.hazard || m.faded) continue;                  // Hindernisse sind unzerstörbar, unsichtbare Geister nicht treffbar
                 if (Math.abs(b.x - m.x) < r && b.z < m.z + m.d.size * 0.5 && b.z > m.z - m.d.size * 0.5 - 1.2) {
                     if (Q.boss && Q.boss.shield && Q.boss.m === m) {    // Golem-Schild schluckt Schüsse
                         b.alive = false; if (Math.random() < 0.15) W.burst(b.x, 2.5, m.z + 1.6, ['#5ef2ff', '#ffffff'], 3, 3); break;
                     }
                     if (b.w.splash) {
-                        monsters.forEach(function (o) { if (!o.d.hazard && !(Q.boss && Q.boss.shield && Q.boss.m === o) && Math.abs(o.x - b.x) < b.w.splash && Math.abs(o.z - m.z) < b.w.splash) o.hp -= dmg; });
+                        monsters.forEach(function (o) { if (!o.d.hazard && !o.faded && !(Q.boss && Q.boss.shield && Q.boss.m === o) && Math.abs(o.x - b.x) < b.w.splash && Math.abs(o.z - m.z) < b.w.splash) o.hp -= dmg; });
                         W.burst(b.x, 1.2, m.z, ['#ffffff', '#ffb703', '#ff8a3d'], 12, 6);
                     } else m.hp -= dmg;
                     if (b.pierce > 0) b.pierce--; else b.alive = false;
@@ -552,6 +647,7 @@
             var mm = monsters[k2];
             if (Q.boss && Q.boss.m === mm) Q.boss.hp = mm.hp;
             if (mm.hp <= 0) {
+                if (mm.d.boom && !mm.boomed) { mm.boomed = true; explode(mm.x, mm.z, true); }
                 if (Q.boss && Q.boss.m === mm) { Q.boss = null; Q.stats.bosses++; Q.gold += mm.d.gold; cb.onBossEnd && cb.onBossEnd(true, mm.d.gold); }
                 else Q.gold += mm.d.gold * (1 + Q.loop);
                 Q.kills++;
@@ -559,9 +655,17 @@
             }
         }
     }
+    /* Explosion: Partikel und – wenn abgeschossen – Schaden an Monstern ringsum (Kettenreaktion!) */
+    function explode(x, z, byShot) {
+        W.burst(x, 1.2, z, ['#ff3b1f', '#ffb703', '#ffe14d', '#ffffff', '#1f1f1f'], 40, 9);
+        W.shake(byShot ? 0.35 : 1.0); cb.onBoom && cb.onBoom(byShot);
+        if (!byShot) return;
+        var dmg = 30 + Q.loop * 25;
+        monsters.forEach(function (o) { if (!o.d.hazard && !o.faded && Math.abs(o.x - x) < 3.2 && Math.abs(o.z - z) < 3.5) o.hp -= o.d.boss ? dmg * 0.3 : dmg; });
+    }
     function killMonster(k, byShot) {
         var m = monsters[k];
-        if (byShot) { W.burst(m.x, 1.0, m.z, m.type === 'krabbler' ? ['#b8e85a', '#2f7d32', '#ffd23f'] : m.type === 'feuer' ? ['#ffb703', '#ff6a00'] : m.type === 'frosti' ? ['#ffffff', '#c7d7f0', '#ff8a3d'] : ['#a78bfa', '#ffd23f', '#ffffff'], m.d.boss ? 60 : 10, m.d.boss ? 9 : 4); cb.onKill && cb.onKill(m.type); }
+        if (byShot) { W.burst(m.x, 1.0, m.z, m.type === 'krabbler' ? ['#b8e85a', '#2f7d32', '#ffd23f'] : m.type === 'feuer' ? ['#ffb703', '#ff6a00'] : m.type === 'frosti' ? ['#ffffff', '#c7d7f0', '#ff8a3d'] : m.type === 'geist' ? ['#f2f4ff', '#8fa0ff', '#ffffff'] : (m.type === 'skelett' || m.type === 'koenig') ? ['#efe6d2', '#ff3b1f', '#ffffff'] : ['#a78bfa', '#ffd23f', '#ffffff'], m.d.boss ? 60 : 10, m.d.boss ? 9 : 4); cb.onKill && cb.onKill(m.type); }
         if (m.ob) W.freeObstacle(m.g); else free(m.g);
         monsters.splice(k, 1);
     }
@@ -572,7 +676,9 @@
             Q.shieldHits--; Q.inv = 0.5; W.player.shield.visible = Q.shieldHits > 0;
             W.burst(Q.x, 1.6, -0.5, ['#a855f7', '#ffffff'], 16, 5); cb.onShieldHit && cb.onShieldHit(Q.shieldHits); return;
         }
-        if (m.d.hazard) {                                       // Hindernis gerammt: kostet einen Anteil des Trupps
+        if (m.d.boom) {                                         // Knallkopf explodiert neben dir: großer Verlust (daneben: halb)
+            n = Math.max(m.half ? 3 : 6, Math.ceil(Q.squad * (m.half ? 0.15 : 0.3)));
+        } else if (m.d.hazard) {                                // Hindernis gerammt: kostet einen Anteil des Trupps
             if (Q.inv > 0) return;
             Q.inv = 0.5; n = Math.max(3, Math.ceil(Q.squad * (m.d.small ? 0.2 : 0.3)));
         } else if (!big && Q.inv > 0) return;                   // kurze Schutzzeit: ein Rudel löscht nicht den ganzen Trupp aus

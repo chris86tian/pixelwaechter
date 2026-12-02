@@ -158,6 +158,20 @@
         bass: [[[0, 33, 10], [12, 36, 4]], [[0, 29, 10], [12, 33, 4]], [[0, 26, 10], [12, 29, 4]], [[0, 28, 8], [8, 32, 8, 28]]],
         kick: [0, 10], clap: [8], hats: 2, roll: false
     };
+    /* --- Grusel: Totenkopf-Hölle --- */
+    TRACKS.grusel = {        // langsam und unheimlich, e-Moll mit Halbtönen und Echo
+        bpm: 96, lead: 'triangle', leadVol: 0.11, echo: true,
+        mel: [76, 0, 75, 0, 76, 0, 71, 0, 72, 0, 71, 0, 0, 0, 67, 0, 69, 0, 68, 0, 69, 0, 72, 0, 71, 0, 70, 0, 71, 0, 0, 0],
+        chords: [[40, 52, 55, 59], [36, 48, 52, 55], [33, 45, 48, 52], [35, 47, 51, 54]],
+        drums: 'k.......s.....h.'
+    };
+    TRACKS.phonkHell = {     // Phonk für die Hölle: tief, langsam, Tritonus-Glocke
+        kind: 'phonk', bpm: 132, bellVol: 0.095,
+        bell: [64, 0, 64, 0, 70, 0, 64, 0, 63, 0, 0, 0, 59, 0, 60, 0,  64, 0, 64, 67, 0, 70, 0, 67, 64, 0, 0, 0, 63, 0, 0, 0,
+               60, 0, 60, 0, 66, 0, 60, 0, 59, 0, 0, 0, 55, 0, 57, 0,  64, 0, 67, 0, 70, 0, 69, 0, 67, 0, 66, 0, 63, 0, 64, 0],
+        bass: [[[0, 28, 7], [10, 28, 2], [12, 34, 4]], [[0, 28, 7], [10, 31, 2], [12, 34, 4]], [[0, 24, 7], [10, 24, 2], [12, 30, 4]], [[0, 23, 6], [8, 28, 4], [12, 35, 4, 28]]],
+        kick: [0, 7, 10], clap: [4, 12], hats: 2, roll: true
+    };
     function playPhonk(tr, i, t) {
         var bar = Math.floor(i / 16) % 4, s16 = i % 16, sp = 60 / tr.bpm / 4;
         var b = tr.bell[bar * 16 + s16]; if (b) cowbell(b, t, sp * 2.6, tr.bellVol, musicBus);
@@ -250,6 +264,9 @@
                 note(142, t + 0.05, 0.7, { type: 'square', to: 80, vol: 0.06, lp: 900 });
                 break;
             case 'fire': noise(t, 0.45, { ft: 'bandpass', f: 600, fto: 2400, q: 1.2, vol: 0.25 }); break;
+            case 'boo': note(520, t, 0.7, { type: 'sine', to: 260, glide: 0.6, vol: 0.12, vib: true, send: echo }); note(780, t + 0.1, 0.6, { type: 'triangle', to: 390, glide: 0.5, vol: 0.05, send: echo }); break;
+            case 'fuse': noise(t, 0.35, { ft: 'highpass', f: 5000, vol: 0.06 }); break;
+            case 'bones': [0, 0.06, 0.13, 0.2].forEach(function (d) { noise(t + d, 0.04, { ft: 'bandpass', f: 1800 + Math.random() * 1200, q: 4, vol: 0.12 }); }); break;
             case 'boom': kick(t, sfxBus); noise(t, 0.35, { ft: 'lowpass', f: 1800, fto: 150, vol: 0.3 }); break;
             case 'shoot': note(1400 + Math.random() * 200, t, 0.05, { type: 'square', to: 700, glide: 0.05, vol: 0.018, lp: 3500 }); break;
             case 'kill': note(660 + Math.random() * 120, t, 0.08, { type: 'square', to: 1320, glide: 0.07, vol: 0.035, lp: 4000 }); noise(t, 0.08, { f: 5000, vol: 0.04 }); break;

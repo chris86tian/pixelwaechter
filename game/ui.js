@@ -40,7 +40,7 @@
 
     /* ================= Ton ================= */
     function sfx(k) { AU.sfx(k); }
-    var ZM = { chip: ['meadow', 'mine', 'nebel', 'dragon'], phonk: ['phonk', 'phonkMine', 'phonkNebel', 'phonk2'] };
+    var ZM = { chip: ['meadow', 'mine', 'nebel', 'dragon', 'grusel'], phonk: ['phonk', 'phonkMine', 'phonkNebel', 'phonk2', 'phonkHell'] };
     function musicOn(mode) {
         var st = D.musicStyle || 'phonk';
         if (st === 'off' || mode === 'off') { AU.music(null); return; }
@@ -184,7 +184,7 @@
         show('<h2>So geht\'s</h2><div class="row grow" style="gap:18px;margin-top:16px">' +
             '<div class="card col grow"><h3>🎮 Steuerung</h3><div class="big">◀ ▶ Position wechseln<br>(links, Mitte, rechts)<br>Dein Trupp schießt von allein!<br>OK oder Zurück = Pause</div></div>' +
             '<div class="card col grow"><h3>🚪 Tore & Kisten</h3><div>🔵 <b>+3</b> und 🟢 <b>×2</b>: mehr Wächter<br>🔴 <b>−2</b>: Wächter weg – ausweichen!<br>Anschießen macht blaue Tore stärker.<br>🛒 Truhe aufschießen = <b>Shop</b>!<br>Mit dem Gold aus dem Lauf Waffen, Wächter, Schild und Sterne kaufen.</div></div>' +
-            '<div class="card col grow"><h3>👾 Monster</h3><div>Krabbler, Brummklotz, Fledermaus, Steinkoloss. <b>Schneebälle, Loren und Kristalltürme</b> kann man nicht zerstören – ausweichen!<br>Bosse: <b>Frosti XXL</b>, <b>Riesen-Brummi</b>, <b>Kristall-Golem</b> und der <b>Drache</b>. Jede Runde wird schwerer.</div></div>' +
+            '<div class="card col grow"><h3>👾 Monster</h3><div>👻 <b>Geister</b> sind nur sichtbar treffbar. 💣 <b>Knallköpfe</b> abschießen, sonst explodieren sie! Schneebälle, Loren, Kristalltürme und Geysire: ausweichen!<br>Bosse: Frosti XXL, Riesen-Brummi, Kristall-Golem, Drache und der <b>Knochenkönig</b> in der Totenkopf-Hölle.</div></div>' +
             '</div><div class="row" style="justify-content:flex-end;margin-top:16px">' + btn('Verstanden', 'title', null, { cls: 'gold', auto: true }) + '</div>', { back: title });
     };
 
@@ -199,7 +199,7 @@
             '<div class="box pl" style="border-left-color:' + p.color + '"><div class="k" style="color:' + p.color + '">' + esc(p.name) + '</div><div class="v" id="hScore">0</div></div>' +
             '<div class="box"><div class="k">Wächter</div><div class="v" id="hSquad">👥 3</div></div>' +
             '<div class="box"><div class="k">Waffe</div><div class="v" id="hWeapon"></div></div>' +
-            '<div class="box trip"><div class="k" id="hLoop">Reise · Runde 1</div><div class="tripbar"><span>🎄</span><span>⛏️</span><span>🌙</span><span>🐉</span><i id="hTrip"></i></div></div>' +
+            '<div class="box trip"><div class="k" id="hLoop">Reise · Runde 1</div><div class="tripbar"><span>🎄</span><span>⛏️</span><span>🌙</span><span>🐉</span><span>💀</span><i id="hTrip"></i></div></div>' +
             '<div class="grow"></div><div class="box coinbox"><div class="v"><i class="cn"></i> <span id="hGold">0</span></div></div></div>' +
             '<div class="bossbar" id="hBoss"><div class="bn" id="hBossName"></div><div class="bt"><i id="hBossFill"></i></div></div>' +
             (p.runs < 3 ? '<div class="tut" id="tut">◀ ▶ Position · Tore sammeln · 🛒 Truhen = Shop</div>' : ''), { back: function () { pause(); } });
@@ -219,10 +219,14 @@
             onShield: function (on) { if (on) sfx('shield'); },
             onBossCharge: function (b) { sfx('boss'); toast('⚠️ ' + b.icon + ' ' + b.name + ' stürmt los! Schnell besiegen!'); },
             onHurt: function (n) { sfx('hurt'); toast('💥 −' + n + ' Wächter'); },
-            onBoss: function (b) { sfx('boss'); if (b.dragon) sfx('roar'); musicOn('boss'); toast(b.icon + ' ' + b.name + ' greift an!' + (b.kind === 'golem' ? ' Schieß, wenn das Schild aus ist!' : b.kind === 'frosti' ? ' Weich den Schneebällen aus!' : '')); },
+            onBoss: function (b) { sfx('boss'); if (b.dragon || b.kind === 'koenig') sfx('roar'); musicOn('boss'); toast(b.icon + ' ' + b.name + ' greift an!' + (b.kind === 'golem' ? ' Schieß, wenn das Schild aus ist!' : b.kind === 'frosti' ? ' Weich den Schneebällen aus!' : b.kind === 'koenig' ? ' Weich den Feuerschädeln aus!' : '')); },
+            onRage: function (b) { sfx('roar'); toast('😡 ' + b.name + ' wird wütend!'); },
+            onNewMonster: function (d) { sfx(d.boom ? 'fuse' : 'boo'); toast(d.icon + ' <b>' + d.name + '</b> – ' + d.tip); },
+            onGhosts: function () { sfx('boo'); },
+            onBoom: function (byShot) { sfx('boom'); },
             onBossEnd: function (won, gold) { musicOn('run'); if (won) { sfx('record'); toast('🏆 Boss besiegt! +' + gold + ' Gold'); } else toast('😵 Der Boss ist durchgebrochen!'); },
             onSpit: function () { sfx('fire'); },
-            onZone: function (z) { sfx('zone'); if (!Q.boss) musicOn('run'); if (z === 0) return; toast(['🎄 Zurück auf der Bonbon-Wiese!', '🔦 Ab in die Mine!', '🌙 Durchs Portal nach Neverland!', '🐉 Die Drachenschlucht!'][z]); },
+            onZone: function (z) { sfx('zone'); if (!Q.boss) musicOn('run'); if (z === 0) return; toast(['🎄 Zurück auf der Bonbon-Wiese!', '🔦 Ab in die Mine!', '🌙 Durchs Portal nach Neverland!', '🐉 Die Drachenschlucht!', '💀 Die Totenkopf-Hölle … pass auf!'][z]); },
             onLoop: function (n, look) { sfx('record'); toast('🏁 Runde ' + (n + 1) + ': ' + look + ' – alles wird stärker!'); },
             onCrash: function () { sfx('crash'); musicOn('off'); },
             onEnd: function (r) { runEnded(r); }
@@ -239,7 +243,7 @@
         if (l.q !== Q.squad) { l.q = Q.squad; hud.squad.textContent = '👥 ' + Q.squad; }
         if (l.w !== Q.weapon * 100 + Q.stars * 10 + Q.shieldHits) { l.w = Q.weapon * 100 + Q.stars * 10 + Q.shieldHits; var w = Q.WEAPONS[Q.weapon]; hud.weapon.innerHTML = w.icon + ' ' + w.name + (Q.stars ? ' <span style="color:#ffd23f">' + '★'.repeat(Q.stars) + '</span>' : '') + (Q.shieldHits ? ' 🛡️' + Q.shieldHits : ''); }
         if (l.g !== Q.gold) { l.g = Q.gold; hud.gold.textContent = fmt(Q.gold); }
-        var tp = Math.round((Q.dist % Q.LOOP_LEN) / Q.LOOP_LEN * 150);
+        var tp = Math.round((Q.dist % Q.LOOP_LEN) / Q.LOOP_LEN * 190);
         if (l.tp !== tp) { l.tp = tp; hud.trip.style.transform = 'translateX(' + tp + 'px)'; }
         if (l.lp !== Q.loop) { l.lp = Q.loop; hud.loop.textContent = 'Reise · Runde ' + (Q.loop + 1); }
         var b = Q.boss, bf = b ? Math.max(0, Math.round(b.hp / b.maxhp * 100)) : -1;

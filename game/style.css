@@ -151,9 +151,9 @@ body.touch [data-f].f { outline: none; transform: none; }
 .hearts .lost { filter: grayscale(1); opacity: .35; }
 
 /* Reise-Leiste */
-.trip { min-width: 190px; }
+.trip { min-width: 230px; }
 .tripbar { position: relative; display: flex; justify-content: space-between; gap: 6px; font-size: 22px; padding: 2px 4px 6px; }
-.tripbar { width: 166px; }
+.tripbar { width: 206px; }
 .tripbar i { position: absolute; left: 2px; bottom: 0; width: 12px; height: 12px; background: #ffd23f; border: 2px solid var(--ink); will-change: transform; }
 .tripbar::after { content: ''; position: absolute; left: 0; right: 0; bottom: 4px; height: 3px; background: rgba(255, 255, 255, .3); z-index: -1; }
 
