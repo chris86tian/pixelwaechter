@@ -22,19 +22,33 @@
         { id: 'double', name: 'Doppelblaster', icon: '💫', rate: 4.2, dmg: 1, per: 2, speed: 66, range: 44, color: 0x5ef2ff },
         { id: 'laser', name: 'Laser', icon: '🔆', rate: 3.8, dmg: 2, per: 1, pierce: 3, speed: 95, range: 56, color: 0xff4fb8 },
         { id: 'spread', name: 'Funkenwerfer', icon: '🎇', rate: 4.2, dmg: 1.6, per: 1, spread: true, speed: 62, range: 38, color: 0xff8a3d },
-        { id: 'rocket', name: 'Raketen', icon: '🚀', rate: 2.2, dmg: 6, per: 1, splash: 2.4, speed: 48, range: 50, color: 0xffffff },
-        { id: 'thunder', name: 'Blitzkanone', icon: '⚡', rate: 3.0, dmg: 5, per: 1, pierce: 3, splash: 1.8, speed: 110, range: 70, color: 0x7df9ff }
+        { id: 'rocket', name: 'Raketen', icon: '🚀', rate: 2.0, dmg: 5, per: 1, splash: 2.2, speed: 48, range: 46, color: 0xffffff },
+        { id: 'thunder', name: 'Blitzkanone', icon: '⚡', rate: 2.4, dmg: 3.2, per: 1, pierce: 2, splash: 1.3, speed: 100, range: 54, color: 0x7df9ff }
     ];
-    var MAX_STARS = 5;   // nach der besten Waffe: Kraft-Sterne (+25 % Schaden je Stern)
+    var MAX_STARS = 3, STAR_BONUS = 0.15, MAX_SQUAD = 99;   // Kraft-Sterne nach der besten Waffe: selten, +15 % je Stern
     /* ---------- Monster (eigene Entwürfe) ---------- */
     var MONS = {
         krabbler: { name: 'Krabbler', hp: 4, speed: 9, power: 1, gold: 1, size: 1.0 },
         brumm: { name: 'Brummklotz', hp: 12, speed: 6, power: 3, gold: 2, size: 1.5 },
         bat: { name: 'Fledermaus', hp: 3, speed: 12, power: 1, gold: 1, size: 0.9 },
         koloss: { name: 'Steinkoloss', hp: 70, speed: 4, power: 8, gold: 8, size: 2.2 },
-        boss: { name: 'Riesen-Brummi', hp: 230, speed: 2.2, power: 20, gold: 60, size: 3.4 },
-        feuer: { name: 'Feuerkugel', hp: 6, speed: 15, power: 3, gold: 1, size: 1.0 }
+        feuer: { name: 'Feuerkugel', hp: 6, speed: 15, power: 3, gold: 1, size: 1.0 },
+        // Bosse
+        frosti: { name: 'Frosti XXL', icon: '⛄', boss: true, hp: 260, speed: 2, power: 22, gold: 70, size: 3.6 },
+        boss: { name: 'Riesen-Brummi', icon: '👑', boss: true, hp: 240, speed: 2, power: 20, gold: 60, size: 3.4 },
+        golem: { name: 'Kristall-Golem', icon: '💎', boss: true, hp: 280, speed: 2, power: 24, gold: 80, size: 3.6 },
+        // Hindernisse: nicht zerstörbar – nur Ausweichen hilft
+        schneeball: { name: 'Riesen-Schneeball', icon: '⚪', hazard: true, speed: 6, size: 2.4, ob: 'snowball' },
+        lore: { name: 'Lore', icon: '🛒', hazard: true, speed: 12, size: 2.6, ob: 'cart', len: 2.6, th: 'bonbon' },
+        kristall: { name: 'Kristallturm', icon: '💠', hazard: true, speed: 0, size: 2.6, ob: 'tower', len: 2.6, th: 'never' },
+        flamme: { name: 'Flammenwand', icon: '🔥', hazard: true, speed: 6, size: 2.2, ob: 'fire', th: 'never' },
+        wurf: { name: 'Schneeball', icon: '⚪', hazard: true, small: true, speed: 17, size: 1.4 },
+        splitter: { name: 'Kristallsplitter', icon: '💠', hazard: true, small: true, speed: 19, size: 1.3 }
     };
+    Q.MONS = MONS;
+    // Boss-Reihenfolge wechselt jede Runde (Zone 0–2), in der Drachenschlucht wartet immer der Drache
+    var BOSS_ORDER = [['frosti', 'boss', 'golem'], ['boss', 'golem', 'frosti'], ['golem', 'frosti', 'boss']];
+    var HAZ_OF_ZONE = ['schneeball', 'lore', 'kristall', 'flamme'];
 
     /* ================= Modelle ================= */
     function setupModels() {
@@ -54,7 +68,7 @@
         bulletMesh = new T.InstancedMesh(H.geo.box, new T.MeshBasicMaterial({ color: 0xffffff }), MAXB);
         bulletMesh.count = 0; bulletMesh.frustumCulled = false; H.scene.add(bulletMesh);
         // Vorwärmen: jedes Modell einmal bauen
-        ['krabbler', 'koloss', 'feuer', 'gate', 'crate'].forEach(function (k) { var g = take(k); free(g); });
+        ['krabbler', 'koloss', 'feuer', 'gate', 'crate', 'frosti', 'golem', 'wurf', 'splitter'].forEach(function (k) { var g = take(k); free(g); });
     }
     function take(type) {
         var p = pools[type] = pools[type] || [], g = p.pop();
@@ -94,6 +108,31 @@
         } else if (type === 'feuer') {         // Feuerkugel des Drachen
             H.box(g, 1.0, 1.0, 1.0, 0, 1.0, 0, H.lam(0xffb703, 0xff8a00)); H.box(g, 0.7, 0.7, 1.4, 0, 1.0, 0, H.lam(0xff6a00, 0xff3d00)); H.box(g, 1.3, 0.6, 0.6, 0, 1.0, 0, H.lam(0xffe14d, 0xffb703));
             g.userData.anim = function (t) { g.rotation.z = t * 6; };
+        } else if (type === 'frosti') {        // Boss: Riesen-Schneemann mit Zylinder, wirft Schneebälle
+            H.cube(g, 3.0, 2.6, 3.0, 0, 1.3, 0, 'snow'); H.cube(g, 2.3, 2.0, 2.3, 0, 3.6, 0, 'snow'); H.cube(g, 1.7, 1.5, 1.7, 0, 5.35, 0, 'snow');
+            H.box(g, 0.3, 0.3, 0.1, -0.4, 5.6, 0.86, H.lam(0x1f1f1f)); H.box(g, 0.3, 0.3, 0.1, 0.4, 5.6, 0.86, H.lam(0x1f1f1f));
+            H.box(g, 0.3, 0.3, 1.0, 0, 5.3, 1.2, H.lam(0xff8a3d, 0x7a3300));
+            H.box(g, 2.4, 0.35, 2.4, 0, 4.55, 0, H.lam(0xe8343b, 0x5a0a0a));
+            H.box(g, 2.0, 0.18, 2.0, 0, 6.15, 0, H.lam(0x1f1f1f)); H.box(g, 1.3, 1.1, 1.3, 0, 6.8, 0, H.lam(0x1f1f1f)); H.box(g, 1.34, 0.25, 1.34, 0, 6.4, 0, H.lam(0x22c55e, 0x0a4a20));
+            var fa = H.cube(g, 0.3, 0.3, 2.2, -1.6, 3.8, 0.4, 'log'), fb = H.cube(g, 0.3, 0.3, 2.2, 1.6, 3.8, 0.4, 'log');
+            hpBar(g, 3.0, 7.8);
+            g.userData.anim = function (t) { fa.rotation.x = Math.sin(t * 3) * 0.5; fb.rotation.x = -Math.sin(t * 3) * 0.5; };
+        } else if (type === 'golem') {         // Boss: Kristall-Golem mit Schutzschild
+            H.cube(g, 2.8, 2.6, 2.0, 0, 2.3, 0, 'crystal', { emissive: 0x8b5cf6 });
+            H.cube(g, 1.7, 1.4, 1.5, 0, 4.3, 0.1, 'crystal', { emissive: 0x8b5cf6 });
+            H.box(g, 0.4, 0.26, 0.08, -0.4, 4.4, 0.88, H.lam(0x5ef2ff, 0x5ef2ff)); H.box(g, 0.4, 0.26, 0.08, 0.4, 4.4, 0.88, H.lam(0x5ef2ff, 0x5ef2ff));
+            var ga = H.cube(g, 0.9, 2.4, 0.9, -2.0, 2.4, 0, 'crystal', { emissive: 0x8b5cf6 }), gb = H.cube(g, 0.9, 2.4, 0.9, 2.0, 2.4, 0, 'crystal', { emissive: 0x8b5cf6 });
+            H.cube(g, 0.9, 1.0, 0.9, -0.7, 0.5, 0, 'basalt'); H.cube(g, 0.9, 1.0, 0.9, 0.7, 0.5, 0, 'basalt');
+            var sh = new T.Mesh(H.geo.box, new T.MeshBasicMaterial({ color: 0x5ef2ff, transparent: true, opacity: 0.28, depthWrite: false }));
+            sh.scale.set(5.6, 6.0, 3.6); sh.position.y = 2.8; sh.visible = false; g.add(sh); g.userData.shield = sh;
+            hpBar(g, 3.0, 5.6);
+            g.userData.anim = function (t) { ga.rotation.x = Math.sin(t * 2.5) * 0.35; gb.rotation.x = -Math.sin(t * 2.5) * 0.35; sh.material.opacity = 0.22 + Math.sin(t * 8) * 0.08; };
+        } else if (type === 'wurf') {          // Frostis Schneeball
+            var wb = H.cube(g, 1.3, 1.3, 1.3, 0, 0.9, 0, 'snow');
+            g.userData.anim = function (t) { wb.rotation.x = t * 9; };
+        } else if (type === 'splitter') {      // Kristallsplitter des Golems
+            var sp = H.box(g, 1.0, 1.0, 1.0, 0, 1.1, 0, H.lam(0xc4b5fd, 0x7c3aed)); sp.rotation.z = Math.PI / 4;
+            g.userData.anim = function (t) { sp.rotation.y = t * 7; };
         } else if (type === 'gate') {          // Tor: +N / ×2 / −N (anschießen erhöht den Wert)
             var post = H.lam(0xe9e3ff);
             H.box(g, 0.3, 3.2, 0.3, -1.2, 1.6, 0, post); H.box(g, 0.3, 3.2, 0.3, 1.2, 1.6, 0, post);
@@ -120,7 +159,7 @@
         var c = g.userData.canvas, x = c.getContext('2d');
         x.clearRect(0, 0, 256, 128);
         x.fillStyle = bg; x.fillRect(8, 14, 240, 100); x.lineWidth = 8; x.strokeStyle = '#15151f'; x.strokeRect(8, 14, 240, 100);
-        x.font = '700 64px Pixelify, Fredoka, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = fg || '#ffffff';
+        x.font = '700 64px PWNum, Pixelify, Fredoka, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = fg || '#ffffff';
         x.fillText(text, 128, 66);
         g.userData.ltex.needsUpdate = true;
     }
@@ -134,7 +173,7 @@
         Q.t = 0; Q.dist = 0; Q.lane = 1; Q.x = 0; Q.score = 0; Q.gold = 0; Q.kills = 0; Q.zone = 0; Q.loop = 0;
         Q.squad = opts.squad || 5; Q.maxSquad = Q.squad;
         Q.weapon = Math.min(opts.weapon || 0, Q.WEAPONS.length - 1); Q.rateBonus = opts.rate || 0;
-        Q.fireT = 0; Q.inv = 0; Q.stars = 0; Q.tunnelCrate = {}; Q.spawnT = 2; Q.crateT = 14; Q.boss = null; Q.bossDone = {}; Q.dragonHits = 0;
+        Q.fireT = 0; Q.inv = 0; Q.stars = 0; Q.tunnelCrate = {}; Q.spawnT = 2; Q.crateT = 14; Q.hazT = 0; Q.seenHaz = {}; Q.boss = null; Q.bossDone = {}; Q.dragonHits = 0; Q.spits = 0;
         Q.stats = { bosses: 0, dragon: 0, maxSquad: Q.squad, weapons: Q.weapon, gatesGood: 0 };
         W.resetZone(); W.dragonOn(false); W.coins = [];
         W.player.root.position.set(0, 0, 0); W.player.body.rotation.set(0, 0, 0); W.player.root.visible = true;
@@ -161,11 +200,14 @@
     /* ---------- Erzeugen ---------- */
     function addMonster(type, lane, z) {
         var d = MONS[type], th = themeOf(zoneOf(Q.dist - z)), g, ob = false;
-        if (type === 'brumm' || type === 'bat') { g = W.getObstacle(type, 0, th); ob = true; }
+        if (d.ob) { g = W.getObstacle(d.ob, d.len || 0, d.th || th); ob = true; if (type === 'flamme' && g.userData.ball) g.userData.ball.position.y = 1.0; }
+        else if (type === 'brumm' || type === 'bat') { g = W.getObstacle(type, 0, th); ob = true; }
         else if (type === 'boss') { g = W.getObstacle('brumm', 0, th); ob = true; g.scale.setScalar(2.3); }
         else g = take(type);
-        var hpMul = 1 + Math.min(Q.t, 360) / 90 + Q.loop * 0.8 + Math.max(0, Q.squad - 10) * 0.02;   // wird mit Zeit, Runde und Truppgröße zäher
-        var m = { type: type, lane: lane, x: LANES[lane], z: z, hp: Math.ceil(d.hp * hpMul), maxhp: Math.ceil(d.hp * hpMul), d: d, g: g, ob: ob, hop: 0, hopT: rnd(0.4, 1) };
+        if (type === 'frosti' || type === 'golem') g.scale.setScalar(1.3);
+        var hpMul = 1 + Math.min(Q.t, 450) / 150 + Q.loop * 0.65 + Math.max(0, Q.squad - 10) * 0.012;   // wird mit Zeit, Runde und Truppgröße zäher
+        var hp = d.hazard ? Infinity : Math.ceil(d.hp * hpMul);
+        var m = { type: type, lane: lane, x: LANES[lane], z: z, hp: hp, maxhp: hp, d: d, g: g, ob: ob, hop: 0, hopT: rnd(0.4, 1) };
         g.position.set(m.x, 0, z);
         monsters.push(m);
         return m;
@@ -186,8 +228,9 @@
     }
     function addCrate(lane, z, easy) {
         var nw = Math.min(Q.weapon + 1, Q.WEAPONS.length - 1), star = nw === Q.weapon;
-        if (star && Q.stars >= MAX_STARS) return null;          // beste Waffe + alle Sterne: keine Kisten mehr
-        var hp = easy ? 6 : 14 + Q.weapon * 10 + Q.stars * 12;
+        if (star && (easy || Q.stars >= MAX_STARS)) return null;   // Sterne gibt es nie geschenkt
+        var hp = easy ? 6 : star ? Math.ceil((60 + Q.stars * 45) * (1 + Q.loop * 0.6)) : 14 + Q.weapon * 10;
+        if (star) Q.crateT += 35;                                  // Sternkisten sind selten
         var g = take('crate'), c = { lane: lane, x: LANES[lane], z: z, hp: hp, maxhp: hp, w: nw, star: star, g: g, shown: -1 };
         g.position.set(c.x, 0, z);
         crates.push(c); updCrate(c);
@@ -198,6 +241,7 @@
     function spawnWave() {
         var z = -110, zl = zoneOf(Q.dist - z), diff = Math.min(1.5, Q.t / 150) + Q.loop * 0.4;
         if (Q.boss) { packIn(pick([0, 1, 2]), z, zl, 0); return; }   // während des Bosskampfs nur kleine Monster
+        if (Q.t > 18 && Q.hazT <= 0 && Math.random() < Math.min(0.34, 0.15 + diff * 0.08)) { spawnHazard(z, zl, diff); return; }
         var r = Math.random();
         var lanes = [0, 1, 2].sort(function () { return Math.random() - 0.5; });
         if (Q.t > 35 && Math.random() < 0.12 + diff * 0.08) {          // Monster-Wand über alle Spuren
@@ -206,7 +250,7 @@
             return;
         }
         if (r < 0.22) {                                         // Tor-Entscheidung: gut / schlecht / Monster
-            var good = Math.random() < 0.2 ? ['mul', 2] : ['add', 2 + Math.floor(Math.random() * 3) + Q.loop];
+            var good = Math.random() < 0.25 ? ['mul', 2] : ['add', 3 + Math.floor(Math.random() * 4) + Q.loop * 2];
             addGate(lanes[0], z, good[0], good[1]);
             if (Math.random() < 0.85) addGate(lanes[1], z, 'add', -(1 + Math.floor(Math.random() * (2 + diff * 2))));
             else packIn(lanes[1], z, zl, diff);
@@ -223,21 +267,62 @@
             for (var i = 0; i < n; i++) addMonster('bat', pick([0, 1, 2]), z - i * 3);
         }
     }
+    /* Hindernis-Welle: blockiert 1–2 Spuren, eine bleibt immer frei */
+    function spawnHazard(z, zl, diff) {
+        var type = HAZ_OF_ZONE[zl], lanes = [0, 1, 2].sort(function () { return Math.random() - 0.5; });
+        Q.hazT = 3.2;
+        addMonster(type, lanes[0], z);
+        var r = Math.random();
+        if (r < 0.3 + diff * 0.25) addMonster(type, lanes[1], z - 3);                // zwei Spuren dicht
+        else if (r < 0.75) packIn(lanes[1], z - 5, zl, diff * 0.7);                  // daneben Monster: schießen oder ausweichen?
+        else addGate(lanes[1], z - 4, 'add', 2 + Math.floor(Math.random() * 3) + Q.loop);   // Belohnung neben der Gefahr
+        if (!Q.seenHaz[type]) { Q.seenHaz[type] = true; cb.onHazard && cb.onHazard(MONS[type]); }
+    }
     function packIn(lane, z, zl, diff) {
-        var n = 2 + Math.floor(Math.random() * (Q.t < 40 ? 2 : 2 + diff * 4));
+        var n = 2 + Math.floor(Math.random() * (Q.t < 40 ? 2 : 2 + diff * 3));
         for (var i = 0; i < n; i++) addMonster(zl === 1 && i === n - 1 && Math.random() < 0.5 ? 'brumm' : 'krabbler', lane, z - i * 2.4);   // Mine: höchstens ein Brummklotz am Rudel-Ende
     }
     function spawnBoss() {
         var zl = zoneOf(Q.dist);
         if (zl === 3) {                                         // Drachenschlucht: der Drache ist der Endgegner
-            var hp = Math.ceil(420 * (1 + Q.loop * 0.6));
-            Q.boss = { dragon: true, hp: hp, maxhp: hp, spit: 2.5, name: 'Der Drache' };
+            var hp = Math.ceil(420 * (1 + Q.loop * 1.0));
+            Q.boss = { dragon: true, icon: '🐉', hp: hp, maxhp: hp, spit: 2.5, name: 'Der Drache' + (Q.loop ? ' Stufe ' + (Q.loop + 1) : '') };
             W.dragonOn(true);
         } else {
-            var m = addMonster('boss', 1, -105);
-            Q.boss = { m: m, hp: m.hp, maxhp: m.maxhp, name: MONS.boss.name };
+            var kind = BOSS_ORDER[Q.loop % 3][zl], m = addMonster(kind, 1, -105);
+            Q.boss = { m: m, kind: kind, icon: MONS[kind].icon, hp: m.hp, maxhp: m.maxhp, name: MONS[kind].name + (Q.loop ? ' Stufe ' + (Q.loop + 1) : ''),
+                phase: 'walk', atkT: 2.2, shieldT: 2.5, shield: false, n: 0 };
         }
         cb.onBoss && cb.onBoss(Q.boss);
+    }
+
+    /* Boss-Angriffe während er vor dir steht */
+    function bossAI(dt) {
+        var B = Q.boss; if (!B || B.dragon || !B.m) return;
+        var m = B.m, L = Q.loop;
+        if (B.kind === 'golem') {                                    // Schild: an = unverwundbar, wirft Splitter
+            B.shieldT -= dt;
+            if (B.shieldT <= 0) { B.shield = !B.shield; B.shieldT = B.shield ? 2.6 + L * 0.3 : 3.4; m.g.userData.shield.visible = B.shield; cb.onShield && cb.onShield(B.shield); }
+        }
+        if (B.phase !== 'hold') return;
+        B.atkT -= dt; if (B.atkT > 0) return;
+        B.n++;
+        if (B.kind === 'frosti') {                                   // Schneeball-Würfe, jeder 3. über zwei Spuren
+            B.atkT = Math.max(0.75, 1.6 - L * 0.2);
+            if (B.n % 3 === 0) { var fr = pick([0, 1, 2]); [0, 1, 2].forEach(function (l) { if (l !== fr) addMonster('wurf', l, m.z + 2); }); }
+            else addMonster('wurf', Math.random() < 0.65 ? Q.lane : pick([0, 1, 2]), m.z + 2);
+            cb.onThrow && cb.onThrow();
+        } else if (B.kind === 'boss') {                              // ruft Krabbler und schickt Loren
+            B.atkT = Math.max(1.4, 2.6 - L * 0.3);
+            var ln = pick([0, 1, 2]); packIn(ln, m.z + 3, 1, 0.3 + L * 0.2);
+            if (B.n % 2 === 0) addMonster('lore', pick([0, 1, 2].filter(function (x) { return x !== ln; })), -100);
+            cb.onThrow && cb.onThrow();
+        } else if (B.kind === 'golem') {                             // Splitter-Salven, solange das Schild an ist
+            if (!B.shield) { B.atkT = 0.3; return; }
+            B.atkT = Math.max(0.8, 1.3 - L * 0.15);
+            var free = pick([0, 1, 2]); [0, 1, 2].forEach(function (l) { if (l !== free && Math.random() < 0.8) addMonster('splitter', l, m.z + 2); });
+            cb.onThrow && cb.onThrow();
+        }
     }
 
     /* ---------- Schritt ---------- */
@@ -254,7 +339,7 @@
             return;
         }
         Q.t += dt;
-        var spd = Q.boss ? 3.5 : 7 + Math.min(3, Q.loop);       // beim Boss langsamer vorrücken
+        var spd = Q.boss ? 3.5 : 7 + Math.min(4, Q.loop);       // beim Boss langsamer vorrücken
         W.speed = spd;
         Q.dist += spd * dt;
         // Zonen der Reise
@@ -263,7 +348,7 @@
         if (z !== Q.zone) {
             Q.zone = z; W.setZone(z);
             var lp = Math.floor(Q.dist / LOOP_LEN);
-            if (lp > Q.loop) { Q.loop = lp; cb.onLoop && cb.onLoop(lp); }
+            if (lp > Q.loop) { Q.loop = lp; W.setRoundLook(lp); cb.onLoop && cb.onLoop(lp, W.LOOKS[lp % W.LOOKS.length].name); }
             cb.onZone && cb.onZone(z);
         }
         // Boss am Ende jeder Zone
@@ -275,9 +360,9 @@
         W.pose(W.player, dt, 'run', 9);
         drawSquad(now, dt);
         // Wellen
-        Q.spawnT -= dt;
+        Q.spawnT -= dt; Q.hazT -= dt;
         if (Q.spawnT <= 0 && (!Q.boss || Math.random() < 0.35)) {
-            Q.spawnT = Math.max(0.75, 2.0 - Q.t * 0.008 - Q.loop * 0.25) * (Q.boss ? 1.8 : 1);
+            Q.spawnT = Math.max(1.0 - Math.min(0.25, Q.loop * 0.08), 2.2 - Math.min(1.0, Q.t / 300) - Q.loop * 0.15) * (Q.boss ? 1.8 : 1);   // wird stetig dichter, auch in späten Runden
             spawnWave();
         }
         var lp2 = Q.dist % LOOP_LEN;
@@ -286,12 +371,19 @@
             if (addCrate(Q.lane, -80, true)) cb.onCrate && cb.onCrate(true);
         }
         Q.crateT -= dt;
-        if (Q.crateT <= 0 && !Q.boss) { Q.crateT = rnd(22, 32); if (addCrate(pick([0, 1, 2]), -110)) cb.onCrate && cb.onCrate(); }
+        if (Q.crateT <= 0 && !Q.boss) { Q.crateT = rnd(26, 36); var nc = addCrate(pick([0, 1, 2]), -110); if (nc) cb.onCrate && cb.onCrate(false, nc.star); }
         // Drache
         if (Q.boss && Q.boss.dragon) {
             Q.boss.spit -= dt;
-            if (Q.boss.spit <= 0) { Q.boss.spit = Math.max(0.9, 1.9 - Q.loop * 0.2); var ln = Math.random() < 0.55 ? Q.lane : pick([0, 1, 2]); W.dragonSpit(ln); addMonster('feuer', ln, -70); cb.onSpit && cb.onSpit(); }
+            if (Q.boss.spit <= 0) {
+                Q.boss.spit = Math.max(0.9, 1.9 - Q.loop * 0.2); Q.spits++;
+                var ln = Math.random() < 0.55 ? Q.lane : pick([0, 1, 2]); W.dragonSpit(ln);
+                if (Q.spits % 4 === 0) { [0, 1, 2].forEach(function (l) { if (l !== ln) addMonster('flamme', l, -72); }); }   // Flammenwand: nur eine Spur bleibt frei
+                else addMonster('feuer', ln, -70);
+                cb.onSpit && cb.onSpit();
+            }
         }
+        bossAI(dt);
         Q.inv = Math.max(0, Q.inv - dt);
         fire(dt);
         moveAll(dt, spd, now);
@@ -303,7 +395,7 @@
         Q.fireT -= dt;
         if (Q.fireT > 0) return;
         Q.fireT = 1 / (w.rate * (1 + Q.rateBonus * 0.12));
-        var shooters = Math.min(Q.squad, 8), dmgMul = (1 + Math.max(0, Math.min(Q.squad, 40) - shooters) * 0.05) * (1 + Q.stars * 0.25);   // max. 8 sichtbare Schützen, größerer Trupp = stärkere Schüsse
+        var shooters = Math.min(Q.squad, 8), dmgMul = (1 + Math.sqrt(Math.max(0, Q.squad - 8)) * 0.2) * (1 + Q.stars * STAR_BONUS);   // max. 8 sichtbare Schützen, größerer Trupp = stärkere Schüsse
         for (var i = 0; i < shooters; i++) {
             var sp = slotPos(i - 1);
             for (var k = 0; k < w.per; k++) {
@@ -340,7 +432,7 @@
         var n = 0, w;
         for (var i = bullets.length - 1; i >= 0; i--) {
             var b = bullets[i];
-            if (!b.alive || b.z < -(Q.boss ? 100 : b.w.range)) { bullets.splice(i, 1); continue; }   // begrenzte Reichweite: Monster kommen näher
+            if (!b.alive || b.z < -(Q.boss ? (Q.boss.dragon ? 100 : Math.max(b.w.range, 52)) : b.w.range)) { bullets.splice(i, 1); continue; }   // begrenzte Reichweite: Monster kommen näher
             b.z -= b.w.speed * dt; b.x += b.vx * dt;
         }
         bulletMesh.material.color.set(Q.WEAPONS[Q.weapon].color);
@@ -353,13 +445,16 @@
         bulletMesh.count = n; bulletMesh.instanceMatrix.needsUpdate = true;
         // Monster
         for (var k = monsters.length - 1; k >= 0; k--) {
-            var m = monsters[k];
-            m.z += (spd + m.d.speed) * dt;
+            var m = monsters[k], B = Q.boss;
+            if (B && B.m === m) {                                // Boss: anlaufen → stehen und angreifen → losstürmen
+                if (B.phase === 'walk') { m.z += (spd + 8) * dt; if (m.z >= -38) { m.z = -38; B.phase = 'hold'; B.holdT = Math.min(24, 15 + Q.loop * 2); } }
+                else if (B.phase === 'hold') { B.holdT -= dt; if (B.holdT <= 0) { B.phase = 'charge'; if (B.shield) { B.shield = false; m.g.userData.shield.visible = false; } cb.onBossCharge && cb.onBossCharge(B); } }
+                else m.z += (spd + 9 + Q.loop) * dt;
+                m.hopT -= dt;
+                if (m.hopT <= 0) { m.hopT = B.phase === 'charge' ? 0.7 : rnd(2.2, 3.6); m.lane = B.phase === 'charge' || Math.random() < 0.6 ? Q.lane : pick([0, 1, 2]); }
+            } else m.z += (spd + m.d.speed) * dt;
             if (m.type === 'bat' && m.z < -35) {                 // Fledermäuse wechseln in der Ferne die Spur
                 m.hopT -= dt; if (m.hopT <= 0) { m.hopT = rnd(0.8, 1.4); m.lane = m.lane === 1 ? pick([0, 2]) : 1; }
-            }
-            if (m.type === 'boss' && m.z < -30) {                // Riesen-Brummi pendelt langsam zwischen den Spuren
-                m.hopT -= dt; if (m.hopT <= 0) { m.hopT = rnd(2.5, 4); m.lane = Math.random() < 0.6 ? Q.lane : pick([0, 1, 2]); }
             }
             m.x += (LANES[m.lane] - m.x) * (1 - Math.exp(-dt * 4));
             var hop = (m.type === 'brumm' || m.type === 'boss') ? Math.abs(Math.sin(now * 5 + k)) * (m.type === 'boss' ? 0.8 : 0.5) : 0;
@@ -369,8 +464,8 @@
             if (m.g.userData.bar) { var f = Math.max(0.01, m.hp / m.maxhp); m.g.userData.bar.scale.x = m.g.userData.barW * f; m.g.userData.bar.position.x = -m.g.userData.barW * (1 - f) / 2; }
             // erreicht den Trupp
             if (m.z > -0.6 - m.d.size / 2) {
-                if (Math.abs(m.x - Q.x) < (m.type === 'koloss' || m.type === 'boss' ? 2.2 : 1.4)) { hurt(Math.round(m.d.power * (1 + Q.loop * 0.4 + Math.min(1, Q.t / 240))), m); }
-                if (m.type === 'boss' && Q.boss && Q.boss.m === m) { Q.boss = null; cb.onBossEnd && cb.onBossEnd(false); }
+                if (Math.abs(m.x - Q.x) < (m.type === 'koloss' || m.d.boss ? 2.2 : m.d.hazard ? 1.5 : 1.4)) { hurt(Math.round((m.d.power || 0) * (1 + Q.loop * 0.3 + Math.min(0.6, Q.t / 400))), m); }
+                if (m.d.boss && Q.boss && Q.boss.m === m) { Q.boss = null; cb.onBossEnd && cb.onBossEnd(false); }
                 killMonster(k, false); continue;
             }
         }
@@ -381,8 +476,8 @@
             if (o.z > -0.2) {
                 if (o.lane === Q.lane) {
                     var before = Q.squad;
-                    if (o.kind === 'mul') Q.squad = Math.min(60, Math.round(Q.squad * o.val));
-                    else Q.squad = Math.max(0, Math.min(60, Q.squad + Math.round(o.val)));
+                    if (o.kind === 'mul') Q.squad = Math.min(MAX_SQUAD, Math.round(Q.squad * o.val));
+                    else Q.squad = Math.max(0, Math.min(MAX_SQUAD, Q.squad + Math.round(o.val)));
                     Q.maxSquad = Math.max(Q.maxSquad, Q.squad); Q.stats.maxSquad = Q.maxSquad;
                     if (Q.squad > before) Q.stats.gatesGood++;
                     cb.onGate && cb.onGate(Q.squad - before);
@@ -407,9 +502,13 @@
             // Monster
             for (var k = 0; k < monsters.length; k++) {
                 var m = monsters[k], r = m.d.size * 0.55 + 0.25;
+                if (m.d.hazard) continue;                             // Hindernisse sind unzerstörbar – Schüsse fliegen vorbei
                 if (Math.abs(b.x - m.x) < r && b.z < m.z + m.d.size * 0.5 && b.z > m.z - m.d.size * 0.5 - 1.2) {
+                    if (Q.boss && Q.boss.shield && Q.boss.m === m) {    // Golem-Schild schluckt Schüsse
+                        b.alive = false; if (Math.random() < 0.15) W.burst(b.x, 2.5, m.z + 1.6, ['#5ef2ff', '#ffffff'], 3, 3); break;
+                    }
                     if (b.w.splash) {
-                        monsters.forEach(function (o) { if (Math.abs(o.x - b.x) < b.w.splash && Math.abs(o.z - m.z) < b.w.splash) o.hp -= dmg; });
+                        monsters.forEach(function (o) { if (!o.d.hazard && !(Q.boss && Q.boss.shield && Q.boss.m === o) && Math.abs(o.x - b.x) < b.w.splash && Math.abs(o.z - m.z) < b.w.splash) o.hp -= dmg; });
                         W.burst(b.x, 1.2, m.z, ['#ffffff', '#ffb703', '#ff8a3d'], 12, 6);
                     } else m.hp -= dmg;
                     if (b.pierce > 0) b.pierce--; else b.alive = false;
@@ -466,15 +565,18 @@
     }
     function killMonster(k, byShot) {
         var m = monsters[k];
-        if (byShot) { W.burst(m.x, 1.0, m.z, m.type === 'krabbler' ? ['#b8e85a', '#2f7d32', '#ffd23f'] : m.type === 'feuer' ? ['#ffb703', '#ff6a00'] : ['#a78bfa', '#ffd23f', '#ffffff'], m.type === 'boss' ? 60 : 10, m.type === 'boss' ? 9 : 4); cb.onKill && cb.onKill(m.type); }
+        if (byShot) { W.burst(m.x, 1.0, m.z, m.type === 'krabbler' ? ['#b8e85a', '#2f7d32', '#ffd23f'] : m.type === 'feuer' ? ['#ffb703', '#ff6a00'] : m.type === 'frosti' ? ['#ffffff', '#c7d7f0', '#ff8a3d'] : ['#a78bfa', '#ffd23f', '#ffffff'], m.d.boss ? 60 : 10, m.d.boss ? 9 : 4); cb.onKill && cb.onKill(m.type); }
         if (m.ob) W.freeObstacle(m.g); else free(m.g);
         monsters.splice(k, 1);
     }
     function hurt(n, m) {
-        var big = m.type === 'koloss' || m.type === 'boss';
-        if (!big && Q.inv > 0) return;                         // kurze Schutzzeit: ein Rudel löscht nicht den ganzen Trupp aus
-        if (!big) Q.inv = 0.3;
-        else n = Math.max(4, Math.min(n, Math.ceil(Q.squad * (m.type === 'boss' ? 0.6 : 0.45))));   // ein großer Treffer kostet höchstens knapp die Hälfte
+        var big = m.type === 'koloss' || m.d.boss;
+        if (m.d.hazard) {                                       // Hindernis gerammt: kostet einen Anteil des Trupps
+            if (Q.inv > 0) return;
+            Q.inv = 0.6; n = Math.max(3, Math.ceil(Q.squad * (m.d.small ? 0.15 : 0.25)));
+        } else if (!big && Q.inv > 0) return;                   // kurze Schutzzeit: ein Rudel löscht nicht den ganzen Trupp aus
+        else if (!big) Q.inv = 0.3;
+        else n = Math.max(4, Math.min(n, Math.ceil(Q.squad * (m.d.boss ? 0.6 : 0.45))));   // ein großer Treffer kostet höchstens gut die Hälfte
         Q.squad = Math.max(0, Q.squad - n);
         W.shake(0.7); W.burst(Q.x, 1.3, 0, ['#ef4444', '#ffffff', '#ffb703'], 20, 6);
         cb.onHurt && cb.onHurt(n, m.type);

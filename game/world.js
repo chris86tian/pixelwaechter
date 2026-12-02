@@ -119,8 +119,27 @@
         belly: function (g, r) { noise(g, 16, 16, PAL.belly, r); g.fillStyle = '#d99a1e'; for (var y = 3; y < 16; y += 4) g.fillRect(0, y, 16, 1); },
         wing: function (g, r) { noise(g, 16, 16, PAL.wing, r); g.fillStyle = '#9a3a0b'; g.fillRect(0, 0, 1, 16); g.fillRect(5, 0, 1, 16); g.fillRect(10, 0, 1, 16); },
         brummSide: function (g, r) { noise(g, 16, 16, ['#7c5cc4', '#6d4fb3', '#8a6ad1', '#5f43a0'], r); },
+        /* --- Advent --- */
+        snow: function (g, r) { noise(g, 16, 16, ['#f4f8ff', '#e9f1ff', '#ffffff', '#dfe9fa'], r); for (var i = 0; i < 5; i++) px(g, Math.floor(r() * 16), Math.floor(r() * 16), '#c7d7f0'); },
+        snowgrass: function (g, r) { noise(g, 16, 16, PAL.grass, r); for (var y = 0; y < 16; y++) for (var x = 0; x < 16; x++) if (r() < 0.62) px(g, x, y, pick(['#f4f8ff', '#ffffff', '#e4edfb'])); },
+        snowSide: function (g, r) { noise(g, 16, 16, PAL.soil, r); noise(g, 16, 4, ['#f4f8ff', '#ffffff', '#e4edfb'], r); g.fillStyle = '#c7d7f0'; g.fillRect(0, 4, 16, 1); px(g, 3, 5, '#ffffff'); px(g, 11, 5, '#ffffff'); },
+        xmasleaves: function (g, r) { noise(g, 16, 16, ['#1f7a4a', '#22874f', '#1a6b40', '#2a9458'], r); BULBS.forEach(function (b) { px(g, b[0], b[1], b[2]); }); },
+        xmasleavesE: function (g) { g.fillStyle = '#000000'; g.fillRect(0, 0, 16, 16); BULBS.forEach(function (b) { px(g, b[0], b[1], b[2]); }); },
+        nightxmas: function (g, r) { noise(g, 16, 16, PAL.nightleaves, r); BULBS.forEach(function (b) { px(g, b[0], b[1], b[3]); }); },
+        nightxmasE: function (g) { g.fillStyle = '#000000'; g.fillRect(0, 0, 16, 16); BULBS.forEach(function (b) { px(g, b[0], b[1], b[3]); }); },
+        lightlog: function (g, r) { GEN.log(g, r); BULBS.forEach(function (b) { px(g, b[0], b[1], b[2]); }); },
+        lightlogE: function (g) { g.fillStyle = '#000000'; g.fillRect(0, 0, 16, 16); BULBS.forEach(function (b) { px(g, b[0], b[1], b[2]); }); },
+        candy: function (g) { for (var y = 0; y < 16; y++) for (var x = 0; x < 16; x++) px(g, x, y, ((x + y) % 8) < 4 ? '#e8343b' : '#fff7f7'); },
+        giftRed: function (g, r) { giftTex(g, r, ['#e8343b', '#d62a31', '#f0474e']); },
+        giftBlue: function (g, r) { giftTex(g, r, ['#3b82f6', '#2f72e0', '#5394ff']); },
+        giftGreen: function (g, r) { giftTex(g, r, ['#22c55e', '#1fae53', '#3fd677']); },
+        ginger: function (g, r) { noise(g, 16, 16, ['#a0612b', '#8f5524', '#b06d33', '#9a5c28'], r); g.fillStyle = '#fff7f7'; for (var x = 0; x < 16; x += 2) g.fillRect(x, 0, 1, 1 + (x % 4 ? 1 : 2)); px(g, 4, 8, '#ef4444'); px(g, 11, 10, '#22c55e'); px(g, 7, 13, '#ffd23f'); },
         batBody: function (g, r) { noise(g, 16, 16, ['#5b3f8c', '#4c3478', '#6a4aa0'], r); g.fillStyle = '#ffe14d'; g.fillRect(4, 5, 2, 2); g.fillRect(10, 5, 2, 2); g.fillStyle = '#ffffff'; g.fillRect(6, 10, 1, 2); g.fillRect(9, 10, 1, 2); }
     };
+    /* Lichterketten: feste Birnchen-Positionen (Farbe am Tag, Farbe in Neverland) */
+    var BULBS = [[2, 2, '#ff3b3b', '#5ef2ff'], [7, 4, '#ffd23f', '#ffd23f'], [12, 2, '#5ab8ff', '#ff6bd6'], [4, 8, '#ff6bd6', '#ffd23f'], [10, 9, '#ffd23f', '#5ef2ff'],
+        [14, 7, '#ff3b3b', '#ff6bd6'], [1, 12, '#5ab8ff', '#ff6bd6'], [6, 13, '#ff3b3b', '#5ef2ff'], [12, 14, '#ffd23f', '#ffd23f']];
+    function giftTex(g, r, pal) { noise(g, 16, 16, pal, r); g.fillStyle = '#ffd23f'; g.fillRect(7, 0, 2, 16); g.fillRect(0, 7, 16, 2); g.fillStyle = '#fff3b0'; g.fillRect(7, 7, 2, 2); }
     function tex(name, rx, ry) {
         var key = name + ':' + (rx || 1) + 'x' + (ry || 1);
         if (texCache[key]) return texCache[key];
@@ -137,14 +156,15 @@
     }
     var theme = 'bonbon';
     var NAMEMAP = { never: { brick: 'crystalBrick', log: 'nightwood', plank: 'nightplank', soil: 'nightsoil', grass: 'nightgrass', grassSide: 'nightSide',
-        ore: 'crystal', iron: 'basalt', lava: 'magma2', stone: 'basalt', cobble: 'basaltCobble', leaves: 'nightleaves' } };
+        ore: 'crystal', iron: 'basalt', lava: 'magma2', stone: 'basalt', cobble: 'basaltCobble', leaves: 'nightleaves', xmasleaves: 'nightxmas', xmasleavesE: 'nightxmasE' } };
     function N(name) { var m = NAMEMAP[theme]; return (m && m[name]) || name; }
-    function mat(name, rx, ry, color, emissive) {
-        name = N(name);
-        var key = name + ':' + (rx || 1) + 'x' + (ry || 1) + ':' + (color || '') + ':' + (emissive || '');
+    function mat(name, rx, ry, color, emissive, glow) {
+        name = N(name); if (glow) glow = N(glow);
+        var key = name + ':' + (rx || 1) + 'x' + (ry || 1) + ':' + (color || '') + ':' + (emissive || '') + ':' + (glow || '');
         if (matCache[key]) return matCache[key];
         var m = new T.MeshLambertMaterial({ map: tex(name, rx, ry), color: color || 0xffffff });
-        if (emissive) { m.emissive = col(emissive); m.emissiveIntensity = 0.85; m.emissiveMap = m.map; }
+        if (glow) { m.emissive = col(0xffffff); m.emissiveIntensity = 1.0; m.emissiveMap = tex(glow, rx, ry); }      // nur die Birnchen leuchten
+        else if (emissive) { m.emissive = col(emissive); m.emissiveIntensity = 0.85; m.emissiveMap = m.map; }
         return (matCache[key] = m);
     }
     function lam(c, e) { var m = new T.MeshLambertMaterial({ color: c }); if (e) { m.emissive = col(e); m.emissiveIntensity = 0.6; } return m; }
@@ -158,7 +178,7 @@
             var top = mat(opts.top, Math.max(1, Math.round(w / B)), Math.max(1, Math.round(d / B)));
             var bot = mat(opts.side || name, Math.max(1, Math.round(w / B)), Math.max(1, Math.round(d / B)));
             m = [side, side, top, bot, side, side];
-        } else m = mat(name, Math.max(1, Math.round(Math.max(w, d) / B)), Math.max(1, Math.round(h / B)), opts.color, opts.emissive);
+        } else m = mat(name, Math.max(1, Math.round(Math.max(w, d) / B)), Math.max(1, Math.round(h / B)), opts.color, opts.emissive, opts.glow);
         var b = new T.Mesh(geo.box, m); b.scale.set(w, h, d); b.position.set(x, y, z); g.add(b); return b;
     }
     function box(g, w, h, d, x, y, z, m) { var b = new T.Mesh(geo.box, m); b.scale.set(w, h, d); b.position.set(x, y, z); g.add(b); return b; }
@@ -219,7 +239,7 @@
     function prewarm() {
         var pw = ['magnet', 'x2', 'balloon', 'shield', 'heart'].map(function (k) { var g = W.getPower(k); g.position.set(0, -50, 0); return g; });
         W.player.shield.visible = true; W.player.balloon.visible = true;
-        var made = [], list = [['wall'], ['bar'], ['lava'], ['boulder'], ['brumm'], ['bat'], ['tower', 2.6], ['tower', 5.2], ['tower', 7.8], ['cart', 2.6], ['cart', 5.2]];
+        var made = [], list = [['wall'], ['bar'], ['lava'], ['boulder'], ['snowball'], ['brumm'], ['bat'], ['tower', 2.6], ['tower', 5.2], ['tower', 7.8], ['cart', 2.6], ['cart', 5.2]];
         ['bonbon', 'never'].forEach(function (th) {
             list.concat(th === 'never' ? [['fire']] : []).forEach(function (d) { for (var i = 0; i < 2; i++) { var g = W.getObstacle(d[0], d[1] || 0, th); g.position.set(0, -50, 0); made.push(g); } });
         });
@@ -229,6 +249,7 @@
         if (dragon) dragon.g.visible = true;
         try {
             ZONES.forEach(function (z) { renderer.initTexture(tex(THEMES[z.th].zones[z.sub].ground, 154, 154)); });
+            ['snow', 'snowgrass'].forEach(function (n) { renderer.initTexture(tex(n, 154, 154)); });
             ['bonbon', 'never'].forEach(function (th) { renderer.initTexture(trackTexFor(th)); });
             renderer.compile(scene, camera);
             renderer.render(scene, camera);
@@ -255,7 +276,15 @@
                     { sky: '#12071f', fogN: 40, fogF: 150, hemi: 0.8, sun: 0.2, ground: 'basalt', clouds: false }]
         }
     };
-    var trackTexs = {}, trackMesh = null, curbs = [], stars = null, moon = null;
+    /* Jede Runde sieht anders aus: Wintertag → Abendrot → Polarnacht (dann wieder von vorn) */
+    var LOOKS = [
+        { name: '❄️ Wintertag', snow: 0.45, z: [{ sky: '#a7d8ff', ground: 'snowgrass' }, {}, { snow: 0.3 }, {}] },
+        { name: '🌅 Abendrot', snow: 0.75, z: [{ sky: '#ffb08a', hemi: 0.85, sun: 0.5, ground: 'snow', fogF: 170 }, { sky: '#2a1020' }, { sky: '#3d1250' }, { sky: '#2a0812' }] },
+        { name: '🌌 Polarnacht', snow: 1.0, z: [{ sky: '#0e1f45', hemi: 0.62, sun: 0.22, ground: 'snow', fogF: 160, clouds: false, stars: true }, { sky: '#060814' }, { sky: '#0a2238', hemi: 0.85 }, { sky: '#14031f' }] }
+    ];
+    var look = 0;
+    W.LOOKS = LOOKS;
+    var trackTexs = {}, trackMesh = null, curbs = [], stars = null, moon = null, snowPts = null, SNOWN = TV ? 220 : 320, snowDensity = 0;
     function trackCanvas(th) {
         var c = canvasOf(48, 16), g = c.getContext('2d'), L = THEMES[th].lanes;
         L.forEach(function (n, i) { var c2 = canvasOf(16, 16); GEN[n](c2.getContext('2d'), rng(3 + i * 4)); g.drawImage(c2, i * 16, 0); });
@@ -275,7 +304,7 @@
         trackMesh = new T.Mesh(new T.PlaneGeometry(7.8, 260), new T.MeshLambertMaterial({ map: trackTex }));
         trackMesh.rotation.x = -Math.PI / 2; trackMesh.position.set(0, 0.01, -110); g.add(trackMesh);
         box(g, 8.8, 0.4, 260, 0, -0.21, -110, lam(0x3b3346));
-        var curb = mat('brick', 1, 200);
+        var curb = mat('candy', 1, 200);
         curbs.push(box(g, 0.6, 0.6, 260, -4.2, 0.28, -110, curb)); curbs.push(box(g, 0.6, 0.6, 260, 4.2, 0.28, -110, curb));
         ground = new T.Mesh(new T.PlaneGeometry(400, 400), new T.MeshLambertMaterial({ map: tex('grass', 154, 154) }));
         ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.3, -120); g.add(ground);
@@ -292,31 +321,56 @@
         var mt = new T.CanvasTexture(mc); mt.magFilter = T.NearestFilter; mt.minFilter = T.NearestFilter;
         moon = new T.Sprite(new T.SpriteMaterial({ map: mt, fog: false, transparent: true }));
         moon.scale.set(34, 34, 1); moon.visible = false; scene.add(moon);
+        // Schneefall: ein einziges Punkte-Objekt (ein Draw-Call)
+        var fg = new T.BufferGeometry(), fp = new Float32Array(SNOWN * 3);
+        for (var j = 0; j < SNOWN; j++) { fp[j * 3] = rnd(-34, 34); fp[j * 3 + 1] = rnd(0, 26); fp[j * 3 + 2] = rnd(-90, 14); }
+        fg.setAttribute('position', new T.BufferAttribute(fp, 3));
+        snowPts = new T.Points(fg, new T.PointsMaterial({ color: 0xffffff, size: 0.34, transparent: true, opacity: 0.9, depthWrite: false }));
+        snowPts.frustumCulled = false; snowPts.visible = false; scene.add(snowPts);
+    }
+    function updateSnow(dt, v) {
+        if (!snowPts.visible) return;
+        var a = snowPts.geometry.attributes.position.array, n = Math.round(SNOWN * snowDensity);
+        for (var i = 0; i < n; i++) {
+            var k = i * 3;
+            a[k + 1] -= (2.0 + (i % 5) * 0.35) * dt; a[k] += Math.sin(time * 0.9 + i) * 0.5 * dt; a[k + 2] += v * dt;
+            if (a[k + 1] < 0) a[k + 1] += 26;
+            if (a[k + 2] > 14) a[k + 2] -= 104;
+        }
+        snowPts.geometry.setDrawRange(0, n);
+        snowPts.geometry.attributes.position.needsUpdate = true;
     }
 
     /* ---------- Kulissen je Welt und Zone ---------- */
-    function meadowItem(side) {
+    function meadowItem(side) {            // Advent auf der Bonbon-Wiese
         var g = new T.Group(), r = Math.random();
-        if (r < 0.4) {                     // Bonbon-Stufenbaum
-            var h = Math.floor(rnd(1, 3)) * B + B, lv = pick(['leaves', 'leavesMint', 'leavesLime']);
+        if (r < 0.34) {                     // Tannenbaum mit Lichterkette und Stern
+            var h = Math.floor(rnd(1, 3)) * B * 0.6 + B * 0.6, L = { glow: 'xmasleavesE' };
             cube(g, 0.6 * B, h, 0.6 * B, 0, h / 2, 0, 'log');
-            cube(g, 3 * B, 0.8 * B, 3 * B, 0, h + 0.4 * B, 0, lv);
-            cube(g, 2 * B, 0.8 * B, 2 * B, 0, h + 1.2 * B, 0, lv);
-            cube(g, 1 * B, 0.8 * B, 1 * B, 0, h + 2.0 * B, 0, lv);
-            box(g, 0.35, 0.35, 0.35, 0, h + 2.6 * B, 0, lam(0xffe14d, 0xffb703));
-        } else if (r < 0.65) {             // Hügel aus Erdblöcken mit Gras
+            cube(g, 3.4 * B, B, 3.4 * B, 0, h + 0.5 * B, 0, 'xmasleaves', L);
+            cube(g, 2.4 * B, B, 2.4 * B, 0, h + 1.5 * B, 0, 'xmasleaves', L);
+            cube(g, 1.4 * B, B, 1.4 * B, 0, h + 2.5 * B, 0, 'xmasleaves', L);
+            box(g, 0.6, 0.6, 0.6, 0, h + 3.3 * B, 0, lam(0xffe14d, 0xffc61a));
+        } else if (r < 0.5) {               // Geschenke-Stapel
+            cube(g, 1.7, 1.4, 1.7, 0, 0.7, 0, 'giftRed');
+            cube(g, 1.2, 1.0, 1.2, 1.6, 0.5, 0.7, 'giftBlue');
+            cube(g, 1.0, 0.9, 1.0, 0.2, 1.85, 0.1, 'giftGreen');
+        } else if (r < 0.64) {              // verschneiter Hügel
             var w = Math.floor(rnd(3, 6)) * B, hh = Math.floor(rnd(1, 3)) * B;
-            cube(g, w, hh, w, 0, hh / 2, 0, 'soil', { top: 'grass', side: 'grassSide' });
-            cube(g, w * 0.5, B, w * 0.5, 0, hh + B / 2, 0, 'soil', { top: 'grass', side: 'grassSide' });
-        } else if (r < 0.88) {             // Holzhaus
-            var hw = Math.floor(rnd(3, 5)) * B, ht = Math.floor(rnd(2, 4)) * B;
-            cube(g, hw, ht, hw, 0, ht / 2, 0, 'plank');
-            cube(g, hw + 0.4, B * 0.7, hw + 0.4, 0, ht + B * 0.35, 0, 'brick');
-            cube(g, B * 0.8, B * 1.4, 0.1, 0, B * 0.7, hw / 2 + 0.02, 'log');
-            box(g, B * 0.7, B * 0.6, 0.1, hw * 0.28, ht * 0.6, hw / 2 + 0.03, lam(0x9ee7ff, 0x4fc3f7));
-        } else {                           // Kristallfelsen
-            cube(g, 2 * B, 2 * B, 2 * B, 0, B, 0, 'ore');
-            cube(g, B, B, B, 0.4, 2.5 * B, 0.2, 'ore');
+            cube(g, w, hh, w, 0, hh / 2, 0, 'soil', { top: 'snow', side: 'snowSide' });
+            cube(g, w * 0.5, B, w * 0.5, 0, hh + B / 2, 0, 'soil', { top: 'snow', side: 'snowSide' });
+        } else if (r < 0.8) {               // Lebkuchenhaus mit Schneedach
+            var hw = Math.floor(rnd(3, 5)) * B, ht = Math.floor(rnd(2, 3)) * B;
+            cube(g, hw, ht, hw, 0, ht / 2, 0, 'ginger');
+            cube(g, hw + 0.5, B * 0.7, hw + 0.5, 0, ht + B * 0.35, 0, 'snow');
+            cube(g, B * 0.8, B * 1.4, 0.1, 0, B * 0.7, hw / 2 + 0.02, 'candy');
+            box(g, B * 0.7, B * 0.6, 0.1, hw * 0.28, ht * 0.6, hw / 2 + 0.03, lam(0xffd166, 0xffb703));
+        } else if (r < 0.92) {              // Schneemann
+            cube(g, 1.8, 1.6, 1.8, 0, 0.8, 0, 'snow'); cube(g, 1.3, 1.2, 1.3, 0, 2.2, 0, 'snow'); cube(g, 0.95, 0.9, 0.95, 0, 3.25, 0, 'snow');
+            box(g, 0.2, 0.2, 0.7, 0, 3.2, 0.7, lam(0xff8a3d)); box(g, 1.45, 0.25, 1.45, 0, 2.75, 0, lam(0xe8343b));
+            box(g, 1.1, 0.12, 1.1, 0, 3.75, 0, lam(0x1f1f1f)); box(g, 0.7, 0.6, 0.7, 0, 4.1, 0, lam(0x1f1f1f));
+        } else {                            // Zuckerstange
+            cube(g, 0.6, 4.2, 0.6, 0, 2.1, 0, 'candy'); cube(g, 1.6, 0.6, 0.6, 0.5, 4.5, 0, 'candy'); cube(g, 0.6, 1.1, 0.6, 1.3, 3.95, 0, 'candy');
         }
         return g;
     }
@@ -327,8 +381,8 @@
         if (Math.random() < 0.35) cube(g, B, B, B, -4.9, rnd(1, 5), rnd(-d / 3, d / 3), 'ore');
         if (Math.random() < 0.35) cube(g, B, B, B, 4.9, rnd(1, 5), rnd(-d / 3, d / 3), 'ore');
         // Stützbalken hoch über der Kamera (y 8.4), damit der Querbalken nicht durchs Bild zieht
-        cube(g, 0.7, 13.0, 0.7, -4.3, 6.5, 0, 'log'); cube(g, 0.7, 13.0, 0.7, 4.3, 6.5, 0, 'log');
-        cube(g, 9.4, 0.7, 0.7, 0, 13.2, 0, 'log');
+        cube(g, 0.7, 13.0, 0.7, -4.3, 6.5, 0, 'lightlog', { glow: 'lightlogE' }); cube(g, 0.7, 13.0, 0.7, 4.3, 6.5, 0, 'lightlog', { glow: 'lightlogE' });
+        cube(g, 9.4, 0.7, 0.7, 0, 13.2, 0, 'lightlog', { glow: 'lightlogE' });
         box(g, 0.4, 0.4, 0.4, -3.75, 6.5, 0, lam(0xffd166, 0xffb703)); box(g, 0.4, 0.4, 0.4, 3.75, 6.5, 0, lam(0xffd166, 0xffb703));
         if (Math.random() < 0.3) cube(g, 2.6, 0.12, d * 0.6, (Math.random() < 0.5 ? -1 : 1) * 6.0, 0.06, 0, 'lava', { emissive: 0xff6a00 });
         return g;
@@ -347,9 +401,10 @@
         } else if (r < 0.8) {              // lila Stufenbaum
             var th = rnd(2, 3.5);
             cube(g, 0.7, th, 0.7, 0, th / 2, 0, 'log');
-            cube(g, 3.6, 1.0, 3.6, 0, th + 0.5, 0, 'leaves', { emissive: 0x3d0a6b });
-            cube(g, 2.4, 1.0, 2.4, 0, th + 1.5, 0, 'leaves', { emissive: 0x3d0a6b });
-            cube(g, 1.2, 1.0, 1.2, 0, th + 2.5, 0, 'leaves', { emissive: 0x3d0a6b });
+            cube(g, 3.6, 1.0, 3.6, 0, th + 0.5, 0, 'xmasleaves', { glow: 'xmasleavesE' });
+            cube(g, 2.4, 1.0, 2.4, 0, th + 1.5, 0, 'xmasleaves', { glow: 'xmasleavesE' });
+            cube(g, 1.2, 1.0, 1.2, 0, th + 2.5, 0, 'xmasleaves', { glow: 'xmasleavesE' });
+            box(g, 0.5, 0.5, 0.5, 0, th + 3.3, 0, lam(0xffe14d, 0xffc61a));
         } else {                           // schwebende Insel
             var y0 = rnd(6, 10);
             cube(g, 4 * B, B, 4 * B, 0, y0, 0, 'soil', { top: 'grass', side: 'grassSide' });
@@ -401,14 +456,16 @@
         if (zi !== zoneAhead) { zoneAhead = zi; if (dist !== undefined) spawnGate(zi, -dist); }
     };
     /* Zone, in der man gerade läuft (Himmel, Licht, Boden, Bahn) */
-    W.setZone = function (zi) { if (zi !== skyTo) { skyFrom = skyTo; skyTo = zi; skyMix = 0; } };
-    W.showZone = function (zi) {
-        zoneAhead = skyFrom = skyTo = zi; skyMix = 1;
+    W.setZone = function (zi) { if (zi !== skyTo) { snapSky(); skyFrom = skyTo; skyTo = zi; skyMix = 0; } };
+    W.setRoundLook = function (i) { var nl = i % LOOKS.length; if (nl === look) return; snapSky(); look = nl; skyFrom = skyTo; skyMix = 0; };
+    W.showZone = function (zi, lk) {
+        if (lk !== undefined) look = lk % LOOKS.length;
+        zoneAhead = skyFrom = skyTo = zi; skyMix = 1; SNAP = null;
         slots.forEach(function (s) { place(s, s.z, zi); });
         gates.forEach(function (g) { g.g.visible = false; g.on = false; });
         applySky();
     };
-    W.resetZone = function () { W.showZone(0); };
+    W.resetZone = function () { W.showZone(0, 0); };
     W.setTheme = function () { };      // (früher: manuelle Weltwahl – jetzt läuft die Reise automatisch)
 
     /* ---------- Portal-Tore an den Zonengrenzen ---------- */
@@ -423,7 +480,7 @@
         var veil = new T.Mesh(new T.PlaneGeometry(8.4, H), new T.MeshBasicMaterial({ color: glowCol, transparent: true, opacity: 0.22, side: T.DoubleSide, depthWrite: false }));
         veil.position.set(0, H / 2, 0); g.add(veil);
         [-5, 5].forEach(function (x) { box(g, 0.7, 0.7, 0.7, x, H + 1.8, 0, lam(glowCol, glowCol)); });
-        var sign = textSpriteGate(['🌳 Bonbon-Wiese', '⛏️ Die Mine', '🌙 Neverland', '🐉 Drachenschlucht'][zi], glowCol);
+        var sign = textSpriteGate(['🎄 Bonbon-Wiese', '⛏️ Die Mine', '🌙 Neverland', '🐉 Drachenschlucht'][zi], glowCol);
         sign.position.set(0, H + 2.6, 0.9); g.add(sign);
         g.visible = false; scene.add(g);
         theme = keep;
@@ -433,7 +490,7 @@
         var c = canvasOf(512, 96), x = c.getContext('2d');
         x.fillStyle = 'rgba(15,15,25,0.85)'; x.fillRect(16, 8, 480, 80);
         x.strokeStyle = '#' + col(colr).getHexString(); x.lineWidth = 6; x.strokeRect(16, 8, 480, 80);
-        x.font = '700 44px Pixelify, Fredoka, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#ffffff'; x.fillText(text, 256, 50);
+        x.font = '700 44px PWNum, Pixelify, Fredoka, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#ffffff'; x.fillText(text, 256, 50);
         var t = new T.CanvasTexture(c); t.magFilter = T.NearestFilter;
         var sp = new T.Sprite(new T.SpriteMaterial({ map: t, transparent: true, fog: false })); sp.scale.set(9, 1.7, 1);
         return sp;
@@ -476,24 +533,44 @@
     /* ---------- Himmel/Licht je Welt und Zone ---------- */
     var tmpC = null;
     var trackTheme = null, tmpH = null;
-    function zoneSet(zi) { var Z = ZONES[zi]; return THEMES[Z.th].zones[Z.sub]; }
+    function zoneSet(zi) {
+        var Z = ZONES[zi], base = THEMES[Z.th].zones[Z.sub], L = LOOKS[look], o = L.z[zi] || {}, r = {};
+        for (var k in base) r[k] = base[k];
+        for (var k2 in o) r[k2] = o[k2];
+        r.snow = Z.sub === 1 && Z.th === 'bonbon' ? 0 : (o.snow !== undefined ? o.snow : L.snow);      // in der Mine schneit es nicht
+        r.stars = !!(THEMES[Z.th].stars || o.stars);
+        return r;
+    }
+    var SNAP = null;
+    function snapSky() {
+        if (!tmpC) return;
+        SNAP = { sky: scene.background.clone(), fogN: scene.fog.near, fogF: scene.fog.far, hemi: hemi.intensity, sun: sun.intensity, hc: hemi.color.clone(), gc: hemi.groundColor.clone() };
+    }
     function applySky() {
         if (!tmpC) { tmpC = new T.Color(); tmpH = new T.Color(); }
-        var a = zoneSet(skyFrom), b = zoneSet(skyTo), k = skyMix, A = THEMES[ZONES[skyFrom].th], Bt = THEMES[ZONES[skyTo].th];
-        tmpC.set(a.sky).lerp(tmpH.set(b.sky), k);
-        scene.background.copy(tmpC); scene.fog.color.copy(tmpC);
-        scene.fog.near = lerp(a.fogN, b.fogN, k); scene.fog.far = lerp(a.fogF, b.fogF, k);
-        hemi.intensity = lerp(a.hemi, b.hemi, k); sun.intensity = lerp(a.sun, b.sun, k);
-        hemi.color.set(A.hemi[0]).lerp(tmpH.set(Bt.hemi[0]), k); hemi.groundColor.set(A.hemi[1]).lerp(tmpH.set(Bt.hemi[1]), k);
-        var cur = k < 0.5 ? a : b, curTh = ZONES[k < 0.5 ? skyFrom : skyTo].th;
+        var b = zoneSet(skyTo), k = skyMix, Bt = THEMES[ZONES[skyTo].th], A = SNAP;
+        if (!A || k >= 1) {
+            scene.background.set(b.sky); scene.fog.color.set(b.sky);
+            scene.fog.near = b.fogN; scene.fog.far = b.fogF; hemi.intensity = b.hemi; sun.intensity = b.sun;
+            hemi.color.set(Bt.hemi[0]); hemi.groundColor.set(Bt.hemi[1]);
+        } else {
+            tmpC.copy(A.sky).lerp(tmpH.set(b.sky), k);
+            scene.background.copy(tmpC); scene.fog.color.copy(tmpC);
+            scene.fog.near = lerp(A.fogN, b.fogN, k); scene.fog.far = lerp(A.fogF, b.fogF, k);
+            hemi.intensity = lerp(A.hemi, b.hemi, k); sun.intensity = lerp(A.sun, b.sun, k);
+            hemi.color.copy(A.hc).lerp(tmpH.set(Bt.hemi[0]), k); hemi.groundColor.copy(A.gc).lerp(tmpH.set(Bt.hemi[1]), k);
+        }
+        var cur = k < 0.5 ? zoneSet(skyFrom) : b, curTh = ZONES[k < 0.5 ? skyFrom : skyTo].th;
         clouds.visible = cur.clouds;
-        stars.visible = moon.visible = !!THEMES[curTh].stars;
+        stars.visible = moon.visible = cur.stars;
+        snowDensity = cur.snow; snowPts.visible = cur.snow > 0;
+        snowPts.material.color.set(curTh === 'never' ? 0xe9d5ff : 0xffffff);
         var gm = ground.material, want = cur.ground;
         if (gm.userData.t !== want) { gm.map = tex(want, 154, 154); gm.userData.t = want; gm.needsUpdate = true; }
         if (trackTheme !== curTh) {
             trackTheme = curTh; theme = curTh; W.theme = curTh;
             trackTex = trackTexFor(curTh); trackMesh.material.map = trackTex; trackMesh.material.needsUpdate = true;
-            var cm = mat('brick', 1, 200); curbs.forEach(function (c) { c.material = cm; });
+            var cm = mat(curTh === 'bonbon' ? 'candy' : 'brick', 1, 200); curbs.forEach(function (c) { c.material = cm; });
         }
     }
 
@@ -659,6 +736,10 @@
             box(ball, 1.0, 1.0, 1.0, 0, 0, 0, lam(0xffb703, 0xff8a00)); box(ball, 0.7, 0.7, 1.3, 0, 0, 0, lam(0xff6a00, 0xff3d00)); box(ball, 1.3, 0.6, 0.6, 0, 0, 0, lam(0xffe14d, 0xffb703));
             g.userData.ball = ball; g.userData.patch = patch; g.userData.flames = fl;
             g.userData.anim = function (dt, t) { ball.rotation.x += dt * 8; ball.rotation.z += dt * 5; fl.forEach(function (f, i) { f.scale.y = 0.7 + Math.abs(Math.sin(t * 9 + i * 2)) * 0.8; f.position.y = f.scale.y * 0.4; }); };
+        } else if (type === 'snowball') {             // Riesen-Schneeball: rollt heran – nicht zerstörbar, ausweichen!
+            var sb = new T.Group(); g.add(sb); sb.position.y = 1.2;
+            cube(sb, 2.3, 2.3, 2.3, 0, 0, 0, 'snow'); cube(sb, 2.6, 1.4, 1.4, 0, 0, 0, 'snow'); cube(sb, 1.4, 2.6, 1.4, 0, 0, 0, 'snow');
+            g.userData.anim = function (dt) { sb.rotation.x += dt * 5; };
         } else if (type === 'boulder') {               // Rollstein: rollt dir entgegen, drüberspringen
             var rock = new T.Group(); g.add(rock); rock.position.y = 0.65;
             cube(rock, 1.3, 1.3, 1.3, 0, 0, 0, 'cobble');
@@ -846,6 +927,7 @@
         if (skyMix < 1 || !tmpC) { skyMix = Math.min(1, skyMix + dt * 0.55); applySky(); }
         updateGates(dt, v);
         if (clouds.visible) updateClouds(dt);
+        updateSnow(dt, v);
         animateDragon(dt);
         if (moon.visible) { if (camMode === 'run') moon.position.set(-55, 62, -190); else moon.position.set(-60, 48, 185); }
         drawCoins();

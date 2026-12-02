@@ -184,7 +184,7 @@
         show('<h2>So geht\'s</h2><div class="row grow" style="gap:18px;margin-top:16px">' +
             '<div class="card col grow"><h3>🎮 Steuerung</h3><div class="big">◀ ▶ Position wechseln<br>(links, Mitte, rechts)<br>Dein Trupp schießt von allein!<br>OK oder Zurück = Pause</div></div>' +
             '<div class="card col grow"><h3>🚪 Tore & Kisten</h3><div>🔵 <b>+3</b> und 🟢 <b>×2</b>: mehr Wächter<br>🔴 <b>−2</b>: Wächter weg – ausweichen!<br>Anschießen macht blaue Tore stärker.<br>🎁 Waffenkiste aufschießen = neue Waffe:<br>✨ → 💫 → 🔆 → 🎇 → 🚀</div></div>' +
-            '<div class="card col grow"><h3>👾 Monster</h3><div>Krabbler, Brummklotz, Fledermaus, Steinkoloss.<br>Am Ende jeder Zone kommt ein <b>Boss</b>, in der Drachenschlucht der <b>Drache</b>. Erreicht ein Monster deine Position, verlierst du Wächter.</div></div>' +
+            '<div class="card col grow"><h3>👾 Monster</h3><div>Krabbler, Brummklotz, Fledermaus, Steinkoloss. <b>Schneebälle, Loren und Kristalltürme</b> kann man nicht zerstören – ausweichen!<br>Bosse: <b>Frosti XXL</b>, <b>Riesen-Brummi</b>, <b>Kristall-Golem</b> und der <b>Drache</b>. Jede Runde wird schwerer.</div></div>' +
             '</div><div class="row" style="justify-content:flex-end;margin-top:16px">' + btn('Verstanden', 'title', null, { cls: 'gold', auto: true }) + '</div>', { back: title });
     };
 
@@ -199,7 +199,7 @@
             '<div class="box pl" style="border-left-color:' + p.color + '"><div class="k" style="color:' + p.color + '">' + esc(p.name) + '</div><div class="v" id="hScore">0</div></div>' +
             '<div class="box"><div class="k">Wächter</div><div class="v" id="hSquad">👥 3</div></div>' +
             '<div class="box"><div class="k">Waffe</div><div class="v" id="hWeapon"></div></div>' +
-            '<div class="box trip"><div class="k" id="hLoop">Reise · Runde 1</div><div class="tripbar"><span>🌳</span><span>⛏️</span><span>🌙</span><span>🐉</span><i id="hTrip"></i></div></div>' +
+            '<div class="box trip"><div class="k" id="hLoop">Reise · Runde 1</div><div class="tripbar"><span>🎄</span><span>⛏️</span><span>🌙</span><span>🐉</span><i id="hTrip"></i></div></div>' +
             '<div class="grow"></div><div class="box coinbox"><div class="v"><i class="cn"></i> <span id="hGold">0</span></div></div></div>' +
             '<div class="bossbar" id="hBoss"><div class="bn" id="hBossName"></div><div class="bt"><i id="hBossFill"></i></div></div>' +
             (p.runs < 3 ? '<div class="tut" id="tut">◀ ▶ Position · Tore sammeln · Kisten aufschießen</div>' : ''), { back: function () { pause(); } });
@@ -212,13 +212,17 @@
             onKill: function () { sfx('kill'); },
             onGate: function (d) { if (d > 0) { sfx('gate'); toast('👥 +' + d + ' Wächter!'); } else if (d < 0) { sfx('hurt'); toast('😬 ' + d + ' Wächter'); } },
             onWeapon: function (w, star) { sfx('weapon'); toast(star ? '⭐ ' + w.name + ' wird stärker! <b>Stern ' + star + '</b>' : w.icon + ' Neue Waffe: <b>' + w.name + '</b>!'); },
-            onCrate: function (tunnel) { toast(tunnel ? '🎁 Vor dem Tunnel: <b>Waffenkiste</b>! Schieß sie auf!' : '🎁 Waffenkiste! Schieß sie auf!'); },
+            onCrate: function (tunnel, star) { toast(tunnel ? '🎁 Vor dem Tunnel: <b>Waffenkiste</b>! Schieß sie auf!' : star ? '⭐ <b>Sternkiste</b>! Braucht viele Treffer.' : '🎁 Waffenkiste! Schieß sie auf!'); },
+            onHazard: function (d) { sfx('no'); toast('⚠️ ' + d.icon + ' <b>' + d.name + '</b> – unzerstörbar, ausweichen!'); },
+            onThrow: function () { sfx('lane'); },
+            onShield: function (on) { if (on) sfx('shield'); },
+            onBossCharge: function (b) { sfx('boss'); toast('⚠️ ' + b.icon + ' ' + b.name + ' stürmt los! Schnell besiegen!'); },
             onHurt: function (n) { sfx('hurt'); toast('💥 −' + n + ' Wächter'); },
-            onBoss: function (b) { sfx('boss'); if (b.dragon) sfx('roar'); musicOn('boss'); toast((b.dragon ? '🐉 ' : '👑 ') + b.name + ' greift an!'); },
+            onBoss: function (b) { sfx('boss'); if (b.dragon) sfx('roar'); musicOn('boss'); toast(b.icon + ' ' + b.name + ' greift an!' + (b.kind === 'golem' ? ' Schieß, wenn das Schild aus ist!' : b.kind === 'frosti' ? ' Weich den Schneebällen aus!' : '')); },
             onBossEnd: function (won, gold) { musicOn('run'); if (won) { sfx('record'); toast('🏆 Boss besiegt! +' + gold + ' Gold'); } else toast('😵 Der Boss ist durchgebrochen!'); },
             onSpit: function () { sfx('fire'); },
-            onZone: function (z) { sfx('zone'); if (!Q.boss) musicOn('run'); toast(['🌳 Zurück auf der Bonbon-Wiese!', '🔦 Ab in die Mine!', '🌙 Durchs Portal nach Neverland!', '🐉 Die Drachenschlucht!'][z]); },
-            onLoop: function (n) { setTimeout(function () { toast('🏁 Runde ' + n + ' geschafft! Die Monster werden stärker.'); }, 1800); },
+            onZone: function (z) { sfx('zone'); if (!Q.boss) musicOn('run'); if (z === 0) return; toast(['🎄 Zurück auf der Bonbon-Wiese!', '🔦 Ab in die Mine!', '🌙 Durchs Portal nach Neverland!', '🐉 Die Drachenschlucht!'][z]); },
+            onLoop: function (n, look) { sfx('record'); toast('🏁 Runde ' + (n + 1) + ': ' + look + ' – alles wird stärker!'); },
             onCrash: function () { sfx('crash'); musicOn('off'); },
             onEnd: function (r) { runEnded(r); }
         }, { squad: 5 + p.ups.squad, weapon: p.ups.weapon, rate: p.ups.rate });
@@ -238,7 +242,8 @@
         if (l.tp !== tp) { l.tp = tp; hud.trip.style.transform = 'translateX(' + tp + 'px)'; }
         if (l.lp !== Q.loop) { l.lp = Q.loop; hud.loop.textContent = 'Reise · Runde ' + (Q.loop + 1); }
         var b = Q.boss, bf = b ? Math.max(0, Math.round(b.hp / b.maxhp * 100)) : -1;
-        if (l.b !== bf) { l.b = bf; hud.boss.classList.toggle('on', !!b); if (b) { hud.bossName.textContent = (b.dragon ? '🐉 ' : '👑 ') + b.name; hud.bossFill.style.transform = 'scaleX(' + (bf / 100) + ')'; } }
+        var bk = bf + (b && b.shield ? 's' : '') + (b && b.phase === 'charge' ? 'c' : '');
+        if (l.b !== bk) { l.b = bk; hud.boss.classList.toggle('on', !!b); if (b) { hud.bossName.textContent = (b.shield ? '🛡️ ' : b.phase === 'charge' ? '⚠️ ' : '') + b.icon + ' ' + b.name; hud.bossFill.style.transform = 'scaleX(' + (bf / 100) + ')'; } }
     }
     function pause() {
         if (!Q.on || Q.dead) return;
@@ -317,5 +322,6 @@
             setTimeout(function () { if (Q.on) Q.dist = Math.max(Q.dist, 1300); }, 28000);
         }
     }
+    if (document.fonts && document.fonts.load) { try { document.fonts.load('700 64px PWNum', '0123456789'); document.fonts.load('700 64px Pixelify', 'Ab'); } catch (e) { } }
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(go); setTimeout(go, 1500);
 })();
