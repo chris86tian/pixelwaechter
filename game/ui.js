@@ -351,7 +351,8 @@
         if (W.bench) {     // Messmodus: läuft unverwundbar von selbst (wird nicht gespeichert)
             AU.setMuted(true); AU.muted = false;
             setTimeout(function () { startRun(); W.hook(function () { if (Q.on && Q.squad < 12) Q.squad = 12; }); }, 4000);
-            setTimeout(function () { if (Q.on) Q.dist = Math.max(Q.dist, 1300); }, 28000);
+            setTimeout(function () { if (Q.on) { Q.dist = Math.max(Q.dist, 455); Q.bossDone['0:0'] = true; W.showZone(1); } }, 14000);   // Mine
+            setTimeout(function () { if (Q.on) { Q.dist = Math.max(Q.dist, 1805); ['0:1', '0:2', '0:3'].forEach(function (k) { Q.bossDone[k] = true; }); W.showZone(4); } }, 34000);   // Hölle
         }
     }
     if (document.fonts && document.fonts.load) { try { document.fonts.load('700 64px PWNum', '0123456789'); document.fonts.load('700 64px Pixelify', 'Ab'); } catch (e) { } }
