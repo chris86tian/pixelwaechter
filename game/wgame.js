@@ -19,13 +19,13 @@
     /* ---------- Waffen ---------- */
     Q.WEAPONS = [
         { id: 'blaster', name: 'Sternblaster', icon: '✨', rate: 3.2, dmg: 1, per: 1, speed: 60, range: 40, color: 0xffe14d },
-        { id: 'double', name: 'Doppelblaster', icon: '💫', rate: 4.2, dmg: 1, per: 2, speed: 66, range: 44, color: 0x5ef2ff },
-        { id: 'laser', name: 'Laser', icon: '🔆', rate: 3.8, dmg: 2, per: 1, pierce: 3, speed: 95, range: 56, color: 0xff4fb8 },
-        { id: 'spread', name: 'Funkenwerfer', icon: '🎇', rate: 4.2, dmg: 1.6, per: 1, spread: true, speed: 62, range: 38, color: 0xff8a3d },
-        { id: 'rocket', name: 'Raketen', icon: '🚀', rate: 2.0, dmg: 5, per: 1, splash: 2.2, speed: 48, range: 46, color: 0xffffff },
-        { id: 'thunder', name: 'Blitzkanone', icon: '⚡', rate: 2.4, dmg: 3.2, per: 1, pierce: 2, splash: 1.3, speed: 100, range: 54, color: 0x7df9ff }
+        { id: 'double', name: 'Doppelblaster', icon: '💫', price: 40, rate: 4.2, dmg: 1, per: 2, speed: 66, range: 44, color: 0x5ef2ff },
+        { id: 'laser', name: 'Laser', icon: '🔆', price: 90, rate: 3.8, dmg: 2, per: 1, pierce: 3, speed: 95, range: 56, color: 0xff4fb8 },
+        { id: 'spread', name: 'Funkenwerfer', icon: '🎇', price: 140, rate: 4.2, dmg: 1.6, per: 1, spread: true, speed: 62, range: 38, color: 0xff8a3d },
+        { id: 'rocket', name: 'Raketen', icon: '🚀', price: 220, rate: 2.0, dmg: 5, per: 1, splash: 2.2, speed: 48, range: 46, color: 0xffffff },
+        { id: 'thunder', name: 'Blitzkanone', icon: '⚡', price: 340, rate: 2.4, dmg: 3.2, per: 1, pierce: 2, splash: 1.3, speed: 100, range: 54, color: 0x7df9ff }
     ];
-    var MAX_STARS = 3, STAR_BONUS = 0.15, MAX_SQUAD = 99;   // Kraft-Sterne nach der besten Waffe: selten, +15 % je Stern
+    var MAX_STARS = 3, STAR_BONUS = 0.2, MAX_SQUAD = 99;    // Kraft-Sterne gibt es nur im Shop
     /* ---------- Monster (eigene Entwürfe) ---------- */
     var MONS = {
         krabbler: { name: 'Krabbler', hp: 4, speed: 9, power: 1, gold: 1, size: 1.0 },
@@ -173,10 +173,10 @@
         Q.t = 0; Q.dist = 0; Q.lane = 1; Q.x = 0; Q.score = 0; Q.gold = 0; Q.kills = 0; Q.zone = 0; Q.loop = 0;
         Q.squad = opts.squad || 5; Q.maxSquad = Q.squad;
         Q.weapon = Math.min(opts.weapon || 0, Q.WEAPONS.length - 1); Q.rateBonus = opts.rate || 0;
-        Q.fireT = 0; Q.inv = 0; Q.stars = 0; Q.tunnelCrate = {}; Q.spawnT = 2; Q.crateT = 14; Q.hazT = 0; Q.seenHaz = {}; Q.boss = null; Q.bossDone = {}; Q.dragonHits = 0; Q.spits = 0;
+        Q.fireT = 0; Q.inv = 0; Q.stars = 0; Q.shieldHits = 0; Q.bought = { squad: 0, shield: 0 }; Q.shopPending = false; Q.owned = {}; Q.owned[0] = Q.owned[Q.weapon] = true; Q.tunnelCrate = {}; Q.spawnT = 2; Q.crateT = 22; Q.hazT = 0; Q.seenHaz = {}; Q.boss = null; Q.bossDone = {}; Q.dragonHits = 0; Q.spits = 0;
         Q.stats = { bosses: 0, dragon: 0, maxSquad: Q.squad, weapons: Q.weapon, gatesGood: 0 };
         W.resetZone(); W.dragonOn(false); W.coins = [];
-        W.player.root.position.set(0, 0, 0); W.player.body.rotation.set(0, 0, 0); W.player.root.visible = true;
+        W.player.root.position.set(0, 0, 0); W.player.body.rotation.set(0, 0, 0); W.player.root.visible = true; W.player.shield.visible = false;
         W.camMode('run');
         // sanfter Start: ein gutes Tor vorne
         addGate(1, -40, 'add', 3);
@@ -205,7 +205,7 @@
         else if (type === 'boss') { g = W.getObstacle('brumm', 0, th); ob = true; g.scale.setScalar(2.3); }
         else g = take(type);
         if (type === 'frosti' || type === 'golem') g.scale.setScalar(1.3);
-        var hpMul = 1 + Math.min(Q.t, 450) / 150 + Q.loop * 0.65 + Math.max(0, Q.squad - 10) * 0.012;   // wird mit Zeit, Runde und Truppgröße zäher
+        var hpMul = 1 + Math.min(Q.t, 480) / 100 + Q.loop * 1.0 + Math.max(0, Q.squad - 10) * 0.012;   // wird mit Zeit, Runde und Truppgröße zäher
         var hp = d.hazard ? Infinity : Math.ceil(d.hp * hpMul);
         var m = { type: type, lane: lane, x: LANES[lane], z: z, hp: hp, maxhp: hp, d: d, g: g, ob: ob, hop: 0, hopT: rnd(0.4, 1) };
         g.position.set(m.x, 0, z);
@@ -226,17 +226,15 @@
         o.g.userData.pane.material.color.set(good ? (o.kind === 'mul' ? 0x22c55e : 0x3b82f6) : 0xef4444);
         drawLabel(o.g, txt, good ? (o.kind === 'mul' ? '#1fb04f' : '#2563eb') : '#e2483d');
     }
+    /* Shop-Truhe: aufschießen → Shop öffnet sich (bezahlt wird mit dem Gold dieses Laufs) */
     function addCrate(lane, z, easy) {
-        var nw = Math.min(Q.weapon + 1, Q.WEAPONS.length - 1), star = nw === Q.weapon;
-        if (star && (easy || Q.stars >= MAX_STARS)) return null;   // Sterne gibt es nie geschenkt
-        var hp = easy ? 6 : star ? Math.ceil((60 + Q.stars * 45) * (1 + Q.loop * 0.6)) : 14 + Q.weapon * 10;
-        if (star) Q.crateT += 35;                                  // Sternkisten sind selten
-        var g = take('crate'), c = { lane: lane, x: LANES[lane], z: z, hp: hp, maxhp: hp, w: nw, star: star, g: g, shown: -1 };
+        var hp = easy ? 6 : Math.ceil((10 + Q.loop * 12) * (1 + Q.weapon * 0.25));
+        var g = take('crate'), c = { lane: lane, x: LANES[lane], z: z, hp: hp, maxhp: hp, g: g, shown: -1 };
         g.position.set(c.x, 0, z);
         crates.push(c); updCrate(c);
         return c;
     }
-    function updCrate(c) { var v = Math.ceil(c.hp); if (v === c.shown) return; c.shown = v; drawLabel(c.g, (c.star ? '⭐' : Q.WEAPONS[c.w].icon) + ' ' + v, c.star ? '#d97706' : '#7c3aed'); }
+    function updCrate(c) { var v = Math.ceil(c.hp); if (v === c.shown) return; c.shown = v; drawLabel(c.g, '🛒 ' + v, '#7c3aed'); }
 
     function spawnWave() {
         var z = -110, zl = zoneOf(Q.dist - z), diff = Math.min(1.5, Q.t / 150) + Q.loop * 0.4;
@@ -371,7 +369,7 @@
             if (addCrate(Q.lane, -80, true)) cb.onCrate && cb.onCrate(true);
         }
         Q.crateT -= dt;
-        if (Q.crateT <= 0 && !Q.boss) { Q.crateT = rnd(26, 36); var nc = addCrate(pick([0, 1, 2]), -110); if (nc) cb.onCrate && cb.onCrate(false, nc.star); }
+        if (Q.crateT <= 0 && !Q.boss) { Q.crateT = rnd(26, 36); if (addCrate(pick([0, 1, 2]), -110)) cb.onCrate && cb.onCrate(false); }
         // Drache
         if (Q.boss && Q.boss.dragon) {
             Q.boss.spit -= dt;
@@ -530,12 +528,10 @@
                 if (Math.abs(b.x - cr.x) < 1.2 && b.z < cr.z + 1 && b.z > cr.z - 2.2) {
                     cr.hp -= dmg; b.alive = false; updCrate(cr);
                     if (cr.hp <= 0) {
-                        if (cr.star) Q.stars = Math.min(MAX_STARS, Q.stars + 1);
-                        else Q.weapon = Math.max(Q.weapon, cr.w);
-                        Q.stats.weapons = Math.max(Q.stats.weapons, Q.weapon);
+                        var bonus = 10 * (1 + Q.loop); Q.gold += bonus;
                         W.burst(cr.x, 1.2, cr.z, ['#ffd23f', '#a855f7', '#ffffff'], 30, 7);
                         free(cr.g); crates.splice(c, 1);
-                        cb.onWeapon && cb.onWeapon(Q.WEAPONS[Q.weapon], cr.star ? Q.stars : 0);
+                        Q.shopPending = true; cb.onShop && cb.onShop(bonus);
                     }
                     break;
                 }
@@ -571,12 +567,17 @@
     }
     function hurt(n, m) {
         var big = m.type === 'koloss' || m.d.boss;
+        if (Q.shieldHits > 0 && !(m.d.boss && Q.boss && Q.boss.m === m)) {   // Schutzschild aus dem Shop fängt Treffer ab
+            if (Q.inv > 0) return;
+            Q.shieldHits--; Q.inv = 0.5; W.player.shield.visible = Q.shieldHits > 0;
+            W.burst(Q.x, 1.6, -0.5, ['#a855f7', '#ffffff'], 16, 5); cb.onShieldHit && cb.onShieldHit(Q.shieldHits); return;
+        }
         if (m.d.hazard) {                                       // Hindernis gerammt: kostet einen Anteil des Trupps
             if (Q.inv > 0) return;
-            Q.inv = 0.6; n = Math.max(3, Math.ceil(Q.squad * (m.d.small ? 0.15 : 0.25)));
+            Q.inv = 0.5; n = Math.max(3, Math.ceil(Q.squad * (m.d.small ? 0.2 : 0.3)));
         } else if (!big && Q.inv > 0) return;                   // kurze Schutzzeit: ein Rudel löscht nicht den ganzen Trupp aus
-        else if (!big) Q.inv = 0.3;
-        else n = Math.max(4, Math.min(n, Math.ceil(Q.squad * (m.d.boss ? 0.6 : 0.45))));   // ein großer Treffer kostet höchstens gut die Hälfte
+        else if (!big) { Q.inv = 0.25; n += Math.floor(Q.squad * 0.05); }   // großer Trupp = mehr Verluste
+        else n = Math.max(4, Math.min(n + Math.floor(Q.squad * 0.12), Math.ceil(Q.squad * (m.d.boss ? 0.6 : 0.5))));
         Q.squad = Math.max(0, Q.squad - n);
         W.shake(0.7); W.burst(Q.x, 1.3, 0, ['#ef4444', '#ffffff', '#ffb703'], 20, 6);
         cb.onHurt && cb.onHurt(n, m.type);
@@ -592,10 +593,47 @@
         return { score: Q.score, dist: Math.floor(Q.dist), gold: Q.gold, kills: Q.kills, loop: Q.loop, zone: Q.zone, stats: Q.stats, weapon: Q.weapon, maxSquad: Q.maxSquad };
     }
     Q.result = result;
+    /* ---------- Shop ---------- */
+    Q.shopItems = function () {
+        var out = [], PM = 1 + Q.loop * 0.6;          // Preise steigen mit jeder Runde
+        for (var i = 1; i < Q.WEAPONS.length; i++) {
+            var w = Q.WEAPONS[i], own = !!Q.owned[i];
+            var wp = Math.round(w.price * PM / 5) * 5;
+            out.push({ id: 'w' + i, icon: w.icon, name: w.name, desc: own ? (Q.weapon === i ? 'ausgerüstet' : 'ausrüsten') : WDESC[w.id], price: own ? 0 : wp, own: own, on: Q.weapon === i, can: own || Q.gold >= wp });
+        }
+        var sq = Math.round((30 + Q.bought.squad * 25) * PM), st = Math.round((180 + Q.stars * 150) * PM), sh = Math.round((80 + Q.bought.shield * 30) * PM);
+        out.push({ id: 'squad', icon: '👥', name: '+6 Wächter', desc: 'sofort dazu', price: sq, can: Q.gold >= sq && Q.squad < MAX_SQUAD });
+        out.push({ id: 'shield', icon: '🛡️', name: 'Schutzschild', desc: Q.shieldHits ? 'aktiv: ' + Q.shieldHits + ' Treffer' : 'blockt 2 Treffer', price: sh, can: Q.gold >= sh && Q.shieldHits === 0 });
+        out.push({ id: 'star', icon: '⭐', name: 'Kraftstern', desc: Q.stars >= MAX_STARS ? 'voll (' + Q.stars + '/' + MAX_STARS + ')' : '+20 % Schaden (' + Q.stars + '/' + MAX_STARS + ')', price: Q.stars >= MAX_STARS ? 0 : st, max: Q.stars >= MAX_STARS, can: Q.stars < MAX_STARS && Q.gold >= st });
+        return out;
+    };
+    var WDESC = { double: '2 Schüsse', laser: 'durchschlägt 3', spread: 'Fächer über alle Spuren', rocket: 'Explosion', thunder: 'Blitz mit Explosion' };
+    Q.buy = function (id) {
+        var it = Q.shopItems().filter(function (x) { return x.id === id; })[0];
+        if (!it) return { ok: false, msg: '?' };
+        if (it.max) return { ok: false, msg: 'Schon voll!' };
+        if (!it.can) return { ok: false, msg: it.own ? '' : 'Noch ' + (it.price - Q.gold) + ' Gold fehlen' };
+        Q.gold -= it.price;
+        if (id.charAt(0) === 'w') {
+            var wi = +id.slice(1); Q.owned[wi] = true; Q.weapon = wi; Q.stats.weapons = Math.max(Q.stats.weapons, wi);
+            return { ok: true, msg: it.icon + ' ' + it.name + (it.price ? ' gekauft!' : ' ausgerüstet!') };
+        }
+        if (id === 'squad') { Q.bought.squad++; Q.squad = Math.min(MAX_SQUAD, Q.squad + 6); Q.maxSquad = Math.max(Q.maxSquad, Q.squad); Q.stats.maxSquad = Q.maxSquad; return { ok: true, msg: '👥 +6 Wächter!' }; }
+        if (id === 'shield') { Q.bought.shield++; Q.shieldHits = 2; W.player.shield.visible = true; return { ok: true, msg: '🛡️ Schutzschild aktiv!' }; }
+        if (id === 'star') { Q.stars++; return { ok: true, msg: '⭐ Kraftstern ' + Q.stars + '!' }; }
+        return { ok: false, msg: '?' };
+    };
+    Q.closeShop = function () { Q.shopPending = false; };
+    /* Bot-Einkauf für Balance-Tests: beste Waffe, dann Schild, Wächter, Sterne */
+    Q.autoShop = function () {
+        for (var i = Q.WEAPONS.length - 1; i > Q.weapon; i--) if (!Q.owned[i] && Q.gold >= Q.WEAPONS[i].price) { Q.buy('w' + i); break; }
+        ['shield', 'squad', 'star'].forEach(function (k) { var it = Q.shopItems().filter(function (x) { return x.id === k; })[0]; if (it && it.can && Q.gold - it.price >= 20) Q.buy(k); });
+        Q.closeShop();
+    };
     Q._view = function () { return { monsters: monsters, gates: gates, crates: crates }; };
     Q.simulate = function (seconds, bot, dt) {
         dt = dt || 1 / 20; var steps = Math.round(seconds / dt);
-        for (var i = 0; i < steps && Q.on && !Q.dead; i++) { if (bot) bot(Q); var p = Q.paused; Q.paused = false; W.camMode('run'); W._animDragon(dt); Q.step(dt); Q.paused = p; }
+        for (var i = 0; i < steps && Q.on && !Q.dead; i++) { if (Q.shopPending) Q.autoShop(); if (bot) bot(Q); var p = Q.paused; Q.paused = false; W.camMode('run'); W._animDragon(dt); Q.step(dt); Q.paused = p; }
         return result();
     };
 })(window);

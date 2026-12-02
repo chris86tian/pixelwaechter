@@ -122,7 +122,7 @@
     }, true);
     window.tvBack = function () {
         var m = app.querySelector('.modal');
-        if (m) { closeModal(); if (screen === 'run' && Q.paused) resume(); return true; }
+        if (m) { closeModal(); if (screen === 'run' && Q.shopPending) Q.closeShop(); if (screen === 'run' && Q.paused) resume(); return true; }
         if (screen === 'run') { pause(); return true; }
         if (backFn) { var r = backFn(); return r !== false; }
         return false;
@@ -135,13 +135,13 @@
     window.pwPause = function () { if (screen === 'run' && Q.on && !Q.dead && !Q.paused) pause(); };
     function toggleMute() { muted = !muted; AU.setMuted(muted); toast(muted ? '🔇 Ton aus' : '🔊 Ton an'); }
     var modalPrev = null;
-    function modal(html) {
+    function modal(html, cls) {
         closeModal(); modalPrev = focused;
-        var m = document.createElement('div'); m.className = 'modal'; m.innerHTML = '<div class="card">' + html + '</div>';
+        var m = document.createElement('div'); m.className = 'modal' + (cls ? ' ' + cls : ''); m.innerHTML = '<div class="card">' + html + '</div>';
         app.querySelector('.screen').appendChild(m);
         setFocus(m.querySelector('[data-auto]') || m.querySelector('[data-f]'));
     }
-    function closeModal() { var m = app.querySelector('.modal'); if (m) { m.remove(); setFocus(modalPrev && modalPrev.isConnected ? modalPrev : first()); } }
+    function closeModal() { var m = app.querySelector('.modal'); if (m) { if (m.classList.contains('wide')) document.getElementById('stage').classList.remove('shopping'); m.remove(); setFocus(modalPrev && modalPrev.isConnected ? modalPrev : first()); } }
     H.close = function () { closeModal(); };
 
     /* ================= Hintergrund ================= */
@@ -183,7 +183,7 @@
         screen = 'help';
         show('<h2>So geht\'s</h2><div class="row grow" style="gap:18px;margin-top:16px">' +
             '<div class="card col grow"><h3>🎮 Steuerung</h3><div class="big">◀ ▶ Position wechseln<br>(links, Mitte, rechts)<br>Dein Trupp schießt von allein!<br>OK oder Zurück = Pause</div></div>' +
-            '<div class="card col grow"><h3>🚪 Tore & Kisten</h3><div>🔵 <b>+3</b> und 🟢 <b>×2</b>: mehr Wächter<br>🔴 <b>−2</b>: Wächter weg – ausweichen!<br>Anschießen macht blaue Tore stärker.<br>🎁 Waffenkiste aufschießen = neue Waffe:<br>✨ → 💫 → 🔆 → 🎇 → 🚀</div></div>' +
+            '<div class="card col grow"><h3>🚪 Tore & Kisten</h3><div>🔵 <b>+3</b> und 🟢 <b>×2</b>: mehr Wächter<br>🔴 <b>−2</b>: Wächter weg – ausweichen!<br>Anschießen macht blaue Tore stärker.<br>🛒 Truhe aufschießen = <b>Shop</b>!<br>Mit dem Gold aus dem Lauf Waffen, Wächter, Schild und Sterne kaufen.</div></div>' +
             '<div class="card col grow"><h3>👾 Monster</h3><div>Krabbler, Brummklotz, Fledermaus, Steinkoloss. <b>Schneebälle, Loren und Kristalltürme</b> kann man nicht zerstören – ausweichen!<br>Bosse: <b>Frosti XXL</b>, <b>Riesen-Brummi</b>, <b>Kristall-Golem</b> und der <b>Drache</b>. Jede Runde wird schwerer.</div></div>' +
             '</div><div class="row" style="justify-content:flex-end;margin-top:16px">' + btn('Verstanden', 'title', null, { cls: 'gold', auto: true }) + '</div>', { back: title });
     };
@@ -202,7 +202,7 @@
             '<div class="box trip"><div class="k" id="hLoop">Reise · Runde 1</div><div class="tripbar"><span>🎄</span><span>⛏️</span><span>🌙</span><span>🐉</span><i id="hTrip"></i></div></div>' +
             '<div class="grow"></div><div class="box coinbox"><div class="v"><i class="cn"></i> <span id="hGold">0</span></div></div></div>' +
             '<div class="bossbar" id="hBoss"><div class="bn" id="hBossName"></div><div class="bt"><i id="hBossFill"></i></div></div>' +
-            (p.runs < 3 ? '<div class="tut" id="tut">◀ ▶ Position · Tore sammeln · Kisten aufschießen</div>' : ''), { back: function () { pause(); } });
+            (p.runs < 3 ? '<div class="tut" id="tut">◀ ▶ Position · Tore sammeln · 🛒 Truhen = Shop</div>' : ''), { back: function () { pause(); } });
         hud = { score: document.getElementById('hScore'), squad: document.getElementById('hSquad'), weapon: document.getElementById('hWeapon'), gold: document.getElementById('hGold'),
             trip: document.getElementById('hTrip'), loop: document.getElementById('hLoop'), boss: document.getElementById('hBoss'), bossName: document.getElementById('hBossName'), bossFill: document.getElementById('hBossFill'), last: {} };
         if (p.runs < 3) later(function () { var t = document.getElementById('tut'); if (t) t.classList.add('off'); }, 8000);
@@ -211,8 +211,9 @@
             onShot: function () { if (++shotN % 2 === 0) sfx('shoot'); },
             onKill: function () { sfx('kill'); },
             onGate: function (d) { if (d > 0) { sfx('gate'); toast('👥 +' + d + ' Wächter!'); } else if (d < 0) { sfx('hurt'); toast('😬 ' + d + ' Wächter'); } },
-            onWeapon: function (w, star) { sfx('weapon'); toast(star ? '⭐ ' + w.name + ' wird stärker! <b>Stern ' + star + '</b>' : w.icon + ' Neue Waffe: <b>' + w.name + '</b>!'); },
-            onCrate: function (tunnel, star) { toast(tunnel ? '🎁 Vor dem Tunnel: <b>Waffenkiste</b>! Schieß sie auf!' : star ? '⭐ <b>Sternkiste</b>! Braucht viele Treffer.' : '🎁 Waffenkiste! Schieß sie auf!'); },
+            onShop: function (bonus) { if (W.bench) { Q.autoShop(); return; } openShop(bonus); },
+            onShieldHit: function (left) { sfx('shield'); toast(left ? '🛡️ Schild hält! Noch ' + left : '🛡️ Schild ist weg!'); },
+            onCrate: function (tunnel) { toast(tunnel ? '🛒 Vor dem Tunnel: <b>Shop-Truhe</b>! Schieß sie auf!' : '🛒 <b>Shop-Truhe</b>! Schieß sie auf und kauf ein!'); },
             onHazard: function (d) { sfx('no'); toast('⚠️ ' + d.icon + ' <b>' + d.name + '</b> – unzerstörbar, ausweichen!'); },
             onThrow: function () { sfx('lane'); },
             onShield: function (on) { if (on) sfx('shield'); },
@@ -236,7 +237,7 @@
         var l = hud.last;
         if (l.s !== Q.score) { l.s = Q.score; hud.score.textContent = fmt(Q.score); }
         if (l.q !== Q.squad) { l.q = Q.squad; hud.squad.textContent = '👥 ' + Q.squad; }
-        if (l.w !== Q.weapon * 10 + Q.stars) { l.w = Q.weapon * 10 + Q.stars; var w = Q.WEAPONS[Q.weapon]; hud.weapon.innerHTML = w.icon + ' ' + w.name + (Q.stars ? ' <span style="color:#ffd23f">' + '★'.repeat(Q.stars) + '</span>' : ''); }
+        if (l.w !== Q.weapon * 100 + Q.stars * 10 + Q.shieldHits) { l.w = Q.weapon * 100 + Q.stars * 10 + Q.shieldHits; var w = Q.WEAPONS[Q.weapon]; hud.weapon.innerHTML = w.icon + ' ' + w.name + (Q.stars ? ' <span style="color:#ffd23f">' + '★'.repeat(Q.stars) + '</span>' : '') + (Q.shieldHits ? ' 🛡️' + Q.shieldHits : ''); }
         if (l.g !== Q.gold) { l.g = Q.gold; hud.gold.textContent = fmt(Q.gold); }
         var tp = Math.round((Q.dist % Q.LOOP_LEN) / Q.LOOP_LEN * 150);
         if (l.tp !== tp) { l.tp = tp; hud.trip.style.transform = 'translateX(' + tp + 'px)'; }
@@ -252,6 +253,33 @@
             btn('▶ Weiter', 'resume', null, { cls: 'gold', auto: true, style: 'flex:1;justify-content:center' }) + btn('Aufgeben', 'giveup', null, { cls: 'danger', style: 'flex:1;justify-content:center' }) + '</div>');
     }
     function resume() { Q.pause(false); AU.duck(false); }
+    /* ---------- Shop im Lauf (öffnet sich bei jeder Truhe) ---------- */
+    function openShop(bonus) {
+        if (!Q.on || Q.dead) return;
+        Q.pause(true); AU.duck(true); sfx('weapon');
+        renderShop(null, bonus);
+    }
+    function renderShop(keep, bonus) {
+        var items = Q.shopItems();
+        modal('<div class="row" style="align-items:center"><h2 class="grow">🛒 Truhen-Shop' + (bonus ? ' <small style="font-size:22px">(+' + bonus + ' Gold aus der Truhe)</small>' : '') + '</h2>' +
+            '<div class="pw gold"><i class="cn"></i> ' + fmt(Q.gold) + '</div></div>' +
+            '<div class="shopgrid four">' + items.map(function (it) {
+                var price = it.on ? '✓ dabei' : it.own ? 'gratis' : it.max ? '✓ voll' : '<i class="cn"></i> ' + fmt(it.price);
+                return btn('<span style="font-size:34px">' + it.icon + '</span><span class="nm">' + esc(it.name) + '</span><span class="sub">' + esc(it.desc) + '</span><span class="price">' + price + '</span>',
+                    'buy', it.id, { cls: it.on ? 'on' : (!it.can ? 'locked' : '') });
+            }).join('') + '</div>' +
+            '<div class="row">' + btn('▶ Weiter kämpfen', 'shopdone', null, { cls: 'gold', auto: !keep, style: 'flex:1;justify-content:center;font-size:26px' }) + '</div>' +
+            '<div class="sub" style="text-align:center;opacity:.8">Ungenutztes Gold nimmst du nach dem Lauf mit.</div>', 'wide');
+        document.getElementById('stage').classList.add('shopping');
+        if (keep) { var cd = app.querySelector('.modal.wide .card'); if (cd) cd.style.animation = 'none'; var el = app.querySelector('[data-key="buy:' + keep + '"]'); if (el) setFocus(el); }
+    }
+    H.buy = function (id) {
+        var r = Q.buy(id);
+        if (!r.ok) { sfx('no'); if (r.msg) toast(r.msg); return; }
+        sfx(id.charAt(0) === 'w' ? 'weapon' : 'buy'); toast(r.msg);
+        renderShop(id);
+    };
+    H.shopdone = function () { closeModal(); Q.closeShop(); resume(); };
     H.resume = function () { closeModal(); resume(); };
     H.giveup = function () { closeModal(); Q.pause(false); AU.duck(false); var r = Q.result(); Q.stop(); musicOn('off'); runEnded(r); };
 

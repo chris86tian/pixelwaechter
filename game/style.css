@@ -169,3 +169,11 @@ body.touch [data-f].f { outline: none; transform: none; }
 .upgrid .btn .price { font-size: 22px; margin-top: 6px; }
 .upgrid .btn.locked { filter: brightness(.7); }
 .upgrid .btn.on { background: #1fb04f; }
+
+/* Truhen-Shop im Lauf */
+.modal.wide .card { width: 1000px; }
+.shopgrid.four { grid-template-columns: repeat(4, 1fr); }
+.shopgrid .btn .price { font-size: 20px; margin-top: 4px; color: var(--gold); }
+.shopgrid .btn.on .price { color: #fff; }
+.shopgrid .btn .sub { font-size: 15px; }
+#stage.shopping #toast { top: auto; bottom: 26px; }
